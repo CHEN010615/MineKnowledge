@@ -37,7 +37,7 @@ git worktree remove --force /tmp/mk-main
 
 ## B3 真实 core 的共同约定
 
-B3a～B3f 各一份说明，下面几条对每一份都适用。交给智能体执行时的流程（阶段、停下来确认的点、交接）见 [B3-dispatch.md](B3-dispatch.md)。
+B3a～B3f 各一份说明，下面几条对每一份都适用。交给智能体执行时的流程（阶段、停下来确认的点、交接）见 [B3-dispatch.md](B3-dispatch.md)。第一次验收后的修改要求见 [B3-review-2026-12-03.md](B3-review-2026-12-03.md)。
 
 ### 开工条件
 
