@@ -419,3 +419,59 @@ B5 在 #19 里发现：对固定的 E5 GGUF，输入 `"ạ́"`（`a` 后面跟�
 
 - 提案 `2026-12-07-embedding-preprocessing-version` 等用户确认；确认后写 `ports` 修改的任务说明（由 `ports` 的负责方按“夹具和 Fake → 一致性测试 → 真实实现”的顺序做）。
 - 评审 B3e 的 M2 方案（PR #23，草稿）。
+
+---
+
+## 九、2026-12-07：预处理版本提案已批准；B3e M2 方案评审
+
+### 9.1 给 `ports` 的负责方：增加 `preprocessing_version`，写明 `put_vectors` 语义
+
+> 提案 `docs/proposals/2026-12-07-embedding-preprocessing-version.md` 已批准（MineKnowledge 仓库，只读），api-v0 §15 已同步。在 mk-core 从最新 `main` 开分支 `feat/ports-preprocessing-version`，一个 PR 完成：
+>
+> 1. **`ports`**：
+>    - `EmbeddingProfile` 增加 `pub preprocessing_version: u32`，注释照提案第 1 条（版本 1：NFC，再去首尾空白；前缀原样拼接；不同版本的向量不可比）。
+>    - `EmbedderFactory::load` 的注释：`descriptor.profile.preprocessing_version` 不是实现支持的版本时返回 `InvalidArgument`。`Embedder` 的注释写明预处理在 `embed` 里做、`count_tokens` 对预处理后的正文计数、预处理后正文为空返回 `InvalidArgument`。
+>    - `put_vectors` 的注释：原子地替换文档在该 profile 下的全部向量，按分块写入顺序一一对应；数量不等于分块数或维度不符返回 `InvalidArgument`；失败时保留原来的向量；同样的参数重复调用结果相同。`vector_profiles` 的注释：只列出向量完整的 profile。
+>    - Fake：`FakeEmbedderFactory` 同样拒绝不支持的版本；`FakeEmbedder` 按版本 1 的规则预处理正文（NFC，再去首尾空白；`unicode-normalization =0.1.26`），预处理后为空返回 `InvalidArgument`。
+>    - 一致性套件：`embedder_factory_suite` 增加“版本不符返回 `InvalidArgument`”；`embedder_suite` 增加“尾随空白和规范等价写法得到相同向量”“预处理后为空返回 `InvalidArgument`”；`index_store_suite` 增加“只有 `preprocessing_version` 不同的两个 profile，向量互不影响”“`put_vectors` 数量不符失败后原来的向量还在”。每个新用例都要有一个故意写错的实现证明套件能发现错误（沿用 A4 的做法）。
+> 2. **为了让 `main` 保持能编译和通过**，同一个 PR 里做下面这些机械修改（编排者已授权，只做到能编译、能通过的程度，不改其他行为）：
+>    - 所有构造 `EmbeddingProfile` 的地方加 `preprocessing_version: 1`（`crates/embed`、`crates/index` 的源码、测试和 example）；
+>    - `crates/index`：表结构的 profiles 表加一列，并加入唯一约束；读写 profile 时带上这一列；`format_version` 不变（第一版没有已存数据，不写迁移）；
+>    - `crates/embed`：导出 `pub const PREPROCESSING_VERSION: u32 = 1;`，`LlamaEmbedderFactory::load` 校验版本，不符返回 `InvalidArgument`（预处理本身由 PR #22 实现，不在本 PR 里做）；
+>    - 如果 `crates/api` 的 Fake 目录（`fixtures/embedding_models.json` 和读取它的代码）构造了 ports 的 `EmbeddingProfile`，同步加字段，值为 1。
+> 3. 验证：`cargo test --workspace --exclude mk-pdf --exclude mk-embed`、`cargo test --locked -p mk-ports --all-features`、`cargo test --locked -p mk-index`、`cargo test --locked -p mk-embed`（本机有原生工具链时）、`cargo clippy` 同样范围 `-D warnings`、`python3 scripts/check-deps.py`、`scripts/check-bindings.sh`（绑定必须没有变化）。PR 上的 CI 全部通过。
+> 4. 和 PR #22 的先后：两者都改 `crates/embed`。谁后合并谁 rebase；#22 的预处理实现和本 PR 的版本校验不冲突。
+> 5. 改动涉及 B3b（`embed`）、B3c（`index`）的目录，PR 描述里列出每处改动，便于它们核对；不要改这些 crate 的其他行为。
+
+### 9.2 B3e M2 方案的评审结论
+
+方案（PR #23）整体认可：数据模型、按文档和批次恢复、下载与原子安装、`Embedder` 缓存与检索优先、切换状态机、坐标换算、测试矩阵和 M2a/M2b/M2c 的拆分都合理。`display_rects` 四种旋转的换算公式编排者逐条推导过，正确。下面是逐项结论：
+
+| 方案 §10 的提议 | 结论 |
+|---|---|
+| 检索结果增加 `semantic_status`（对外接口新增字段） | **待用户决定**，编排者建议不加（见 9.4 第 1 项） |
+| `put_vectors` 原子替换、`vector_profiles` 只列完整集 | 采纳，并入 9.1 的 `ports` 修改 |
+| 新增 `PortError::OutboundDenied`，策略拒绝时不再尝试下一个镜像 | **不采纳**。目录里的地址都是 https 常量，策略拒绝只可能来自某个镜像的重定向，换下一个镜像正是想要的行为；按 `ModelDownloadFailed` 处理，尝试下一个地址 |
+| 向量输入版本 `input_version` | 已由批准的提案实现，字段名是 `preprocessing_version`，按 9.1 使用 |
+| 输入边界：纯空白正文 | `embed` 预处理后为空返回 `InvalidArgument`（已写进 api-v0 §15）。`domain` 不应产生纯空白分块，见 9.3 第 1 项 |
+| 取消向量化任务后，尚未完成的成员记为失败（错误码 `Cancelled`），可用 `retry_failed` 重新开始 | 采纳。向量库的状态只有空、就绪、向量化中、部分失败四种，这样处理和现有状态一致。编排者把它写进 api-v0 §5 |
+| 只有成功的检索（含零命中、只做了关键词检索）写历史，失败和取消不写 | 采纳，写进 api-v0 §6 |
+| 模型切换提交后、清理期间取消返回 `NotAllowed` | 采纳，写进 api-v0 §9 |
+| 剩余空间的查询 | 采纳“由组合根注入”的做法：`domain` 的构造参数接收一个查询可用空间的函数或 trait，`domain` 里不写平台相关的代码（architecture.md §4.4），测试注入假值；真实实现由 B3f 提供 |
+
+### 9.3 给 B3e
+
+> 编排者评审了 M2 方案（PR #23），整体认可，结论见 MineKnowledge `B3-followups-2026-12-06.md` 第 9.2 节。还有几项要等用户决定（9.4），决定后编排者通知你开始 M2a。在等待期间先做：
+>
+> 1. **M1 的一个修正（单独开小 PR，分支 `fix/b3e-m1-whitespace`）**：
+>    - 分块不产生只含空白的分块（这种分块对关键词检索和向量化都没有用，`embed` 会拒绝它）。其余分块的 ID 不变（ID 由文档级偏移决定）。`chunker_version` 仍是 1（第一版没有发布）。
+>    - “没有文字层”的判定改为：所有页面去掉空白后都为空，才记为 `PdfNoText`。pdfium 会给扫描页生成空白字符，只看“文字是否为空字符串”会把这类扫描版 PDF 当成有文字的 PDF。编排者会同步改 api-v0 §15 的那句注释。
+>    - 测试：纯空白页不产生分块；全部页面只有空白时导入结果为 `PdfNoText`；混合页的分块 ID 与修改前相同。
+> 2. **更新方案文档**：按 9.2 改 §10（`OutboundDenied` 不采纳、`input_version` 改为 `preprocessing_version`、剩余空间由构造参数注入），等用户决定 9.4 后再补 §6 的最终参数。
+> 3. 不开始 M2 的实现。
+
+### 9.4 需要用户决定的事项
+
+1. **检索时语义路没执行的原因要不要告诉 App。** 方案建议在 `SearchCoverage` 里新增 `semantic_status`（区分“模型没下载”“没有已向量化的文档”“模型加载失败”“查询太长”），这是对外接口的新增字段（小版本，App 要相应改界面）。编排者建议**第一版不加**：api-v0 §6 已经规定“模型没下载时只做关键词检索，`semantic_docs` 为 0”，App 可以从 `EmbeddingModelService` 知道模型是否下载；加载失败和查询太长都很少见，第一版统一提示“本次未使用语义检索”即可。
+2. **检索参数**：每路候选取 `max(50, limit)`；RRF 常数 `k = 60`；同一个分块同时出现在两路候选里才算 `Both`。编排者建议照方案采纳。
+3. **查询超过模型的最大 token 数**：只做关键词检索，`semantic_docs` 为 0，照常写历史。编排者建议采纳；如果第 1 项不加新字段，App 看到的就是“本次未使用语义检索”。

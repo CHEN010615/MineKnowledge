@@ -951,11 +951,13 @@ struct PageText { text: String, chars: Vec<CharBox> }             // 每个字�
 // 它们照常占一个字符偏移，loose_box 是全零矩形，domain 合并高亮框时跳过。改这条规则要提升 extractor_version。
 // 需要用户密码返回 PdfEncrypted；pdfium 打不开的其他情况一律返回 PdfCorrupted；read_at 的 I/O 错误原样返回 Io。
 // 不是 PDF 的文件：domain 在 open 之前检查开头的 %PDF- 标记并返回 NotPdf，pdf 不做这个检查。
-// 没有文字层由 domain 按“全部页面文字为空”判定
+// 没有文字层由 domain 按“全部页面的文字去掉空白后都为空”判定（pdfium 会给扫描页生成空白字符）
 
 trait Embedder: Send + Sync {
-    fn profile(&self) -> EmbeddingProfile;          // 模型标识、SHA-256、维度、最大 token 数、前缀、池化
-    // 调用方只传正文；embed_documents 加 document_prefix，embed_query 加 query_prefix。
+    fn profile(&self) -> EmbeddingProfile;          // 模型标识、SHA-256、维度、最大 token 数、前缀、池化、量化、预处理版本
+    // 调用方只传正文原文；embed 先对正文做预处理（preprocessing_version 1：NFC，再去首尾空白，对所有模型相同），
+    // 再给 embed_documents 加 document_prefix、给 embed_query 加 query_prefix；count_tokens 对预处理后的正文计数。
+    // 预处理后正文为空返回 InvalidArgument。
     // 正文超过 profile.max_tokens 返回 InvalidArgument，不截断。
     fn embed_documents(&self, texts: &[&str], cancel: &CancelToken) -> Result<Vec<Vector>>;
     fn embed_query(&self, text: &str, cancel: &CancelToken) -> Result<Vector>;
@@ -963,7 +965,10 @@ trait Embedder: Send + Sync {
 }
 // EmbeddingProfile.max_tokens：正文 token 数的上限，文档和查询共用；
 // 已扣除较长的前缀、特殊 token 和余量，由 embed 在真实模型上验证
+// EmbeddingProfile.preprocessing_version：embed 对正文做的预处理的版本，不同版本生成的向量不可比；
+// index 按 profile 的全部字段区分向量，所以它自然参与区分
 trait EmbedderFactory: Send + Sync {
+    // descriptor.profile.preprocessing_version 不是 embed 支持的版本时返回 InvalidArgument
     fn load(&self, descriptor: &ModelDescriptor, model_file: &Path) -> Result<Arc<dyn Embedder>>;
 }
 
@@ -971,8 +976,10 @@ trait IndexStore: Send + Sync {
     // 原子地替换文档的全部分块和词法索引，并删除它在所有 profile 下的向量；chunks 为空返回 InvalidArgument
     fn put_chunks(&self, doc: &DocId, chunks: &[Chunk]) -> Result<()>;
     fn document_chunks(&self, doc: &DocId) -> Result<Vec<Chunk>>;        // 按写入顺序；文档不存在返回 InvalidArgument
+    // 原子地替换文档在该 profile 下的全部向量，按分块的写入顺序一一对应；数量不等于分块数或维度不符返回 InvalidArgument，
+    // 失败时保留原来的向量；用同样的参数重复调用结果相同
     fn put_vectors(&self, doc: &DocId, profile: &EmbeddingProfile, vectors: &[Vector]) -> Result<()>;
-    fn vector_profiles(&self, doc: &DocId) -> Result<Vec<EmbeddingProfile>>;   // 切换期间一个文档可能有新旧两份向量
+    fn vector_profiles(&self, doc: &DocId) -> Result<Vec<EmbeddingProfile>>;   // 只列出向量完整的 profile；切换期间一个文档可能有新旧两份
     fn delete_vectors(&self, profile: &EmbeddingProfile) -> Result<()>;        // 切换完成或取消时清理
     fn delete_document(&self, doc: &DocId) -> Result<()>;
     fn search_vector(&self, profile: &EmbeddingProfile, v: &Vector, k: usize, docs: &DocSet, cancel: &CancelToken) -> Result<Vec<IndexHit>>;
@@ -1016,13 +1023,14 @@ trait Downloader: Send + Sync {    // 模型下载，由 llm 实现
 | 没有可检索的词 | 返回空列表，不是错误 |
 | `matches` | 换算回原文的位置（归一化可能改变长度）；重叠或相邻的范围合并 |
 
-与 architecture.md §4.3 的草案相比，本节做了以下调整：前三处是冻结时设计方的判断，第 4 条来自 [ports 缺口提案](proposals/2026-12-02-ports-gaps.md)（2026-12-02 批准），第 5 条来自 B3a 的实现评审（用户 2026-12-06 确认）。
+与 architecture.md §4.3 的草案相比，本节做了以下调整：前三处是冻结时设计方的判断，第 4 条来自 [ports 缺口提案](proposals/2026-12-02-ports-gaps.md)（2026-12-02 批准），第 5 条来自 B3a 的实现评审（用户 2026-12-06 确认），第 6 条来自 [预处理版本提案](proposals/2026-12-07-embedding-preprocessing-version.md)（2026-12-07 批准）。
 
 1. `IndexStore` 的向量操作带上 `EmbeddingProfile`，支持模型切换期间新旧两份向量并存（architecture.md §6.4 第 4 条）。
 2. 新增 `EmbedderFactory`：按模型描述加载 `Embedder`，切换期间可以同时存在两个实例。
 3. 新增 `ChatClient`，并相应新增 `llm` crate 实现它：两种 API 格式的请求组装、SSE 解析和错误映射是一块边界清楚、容易单独测试的逻辑，和 `pdf`、`embed`、`index` 一样只通过 `ports` 被 `domain` 调用；`domain` 的对话测试可以用 Fake 的 `ChatClient`，不需要启动 HTTP 服务。
 4. 缺口提案：`IndexStore` 增加 `document_chunks`，`IndexHit` 增加 `matches` 并定义关键词检索规则；删除 `ChatEvent::Usage`；写明 `ChatClient`、`Embedder`、`put_chunks` 的语义和 `NotPdf` 的分工；词法规则并入 `format_version`；新增 `Downloader` 和 `PortError::ModelDownloadFailed`。都是内部接口，不影响绑定和版本号。
 5. 写明 pdfium 自动生成字符的处理规则（见 `PageText` 的注释）。只改 `ports` 的注释，不影响绑定和版本号。
+6. `EmbeddingProfile` 增加 `preprocessing_version`；写明 `embed` 的正文预处理、`EmbedderFactory::load` 的版本校验，以及 `put_vectors` 的原子替换和 `vector_profiles` 只列完整集的语义。都是内部接口，不影响绑定和版本号。
 
 导入时用户文件的顺序读取不经过 `ByteSource`：`api` 把 `FileSource` 的顺序读取直接交给 `domain` 的复制流程，复制完成后才用 `ByteSource` 随机读取 `data_dir` 里的副本。
 

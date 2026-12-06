@@ -1,6 +1,6 @@
 # 提案：给 `EmbeddingProfile` 增加文本预处理版本
 
-- 状态 **待评审**
+- 状态 **已批准**（用户 2026-12-07 确认）；api-v0 §15、architecture.md §6.1 已同步
 - 提出：编排者，2026-12-07
 - 涉及：`ports`（api-v0 §15）、`index`（B3c）、`embed`（B3b，PR #22）、`domain`（B3e M2）、`api` 组合根（B3f）
 - 版本影响：只改 core 内部接口（`ports`），不改导出给 App 的类型，生成的绑定不变，不提升 core 版本号（architecture.md §7.2）
