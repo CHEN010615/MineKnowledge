@@ -623,3 +623,55 @@ B5 在 #19 里发现：对固定的 E5 GGUF，输入 `"ạ́"`（`a` 后面跟�
 
 1. **发布 pdfium 草稿 Release `pdfium-8193-1`**：B3a 已复核 13 个附件。两次构建里 `libpdfium.a` 及所有归档成员的内容逐字节相同，只有 tar 成员时间戳和 gzip 头不同，发布和消费用草稿清单里实际的 SHA-256。
 2. **确认上传 E5 模型**：B5 的验收门槛已达到，可以把 `multilingual-e5-small-Q8_0.gguf` 作为 mk-core 的 Release 附件发布。
+
+---
+
+## 十三、2026-12-07 合并结果验收
+
+### 13.1 结果
+
+`main` 在 `95cced0`（版本 `0.2.0`），#30、#29、#27、#19、#23、#33 已按顺序合并。编排者在 `main` 上复验：`cargo fmt`、`clippy -D warnings`、整仓测试（排除 `mk-pdf`、`mk-embed`）161 项、依赖图及自测、绑定检查、Rust 契约测试全部通过；`mk-pdf` 用**已发布的** `aarch64-apple-darwin` 归档（经 `install.sh` 下载，核对 SHA-256）12 项测试通过；`mk-core` 的非测试源码里没有 `#[error(`、`detail`、`ErrorInfo`、`ErrorCode`。`main` 上 ci、contract、domain、llm、ports 工作流都通过。
+
+两个 Release 都已发布，匿名下载核对：`pdfium-8193-1` 的 `pdfium-archives.json` 列出六个目标，darwin 归档的 SHA-256 与清单一致；`models-multilingual-e5-small-1` 的 GGUF 为 132441760 字节，SHA-256 `613d25eb…84159`，和 `SHA256SUMS`、B5 验收值一致。
+
+### 13.2 待处理
+
+1. **远端还有 8 个已合并的分支没有删除**：`feat/b3b-qwen-nfc`、`feat/b3c-index`、`feat/ports-preprocessing-version`、`feat/ports-status-codes`、`fix/b3e-m1-whitespace`、`fix/b3e-status-checkpoints`、`fix/fake-persist-recovery-test`、`refactor/b3e-status-codes`。
+2. **`mk-app-ios` 仓库是公开的**（编排者建议私有）。公开仓库不要提交签名团队 ID、证书、描述文件和任何令牌（AGENTS.md §2.6）；如果用户希望私有，在仓库设置里改。
+3. B3a 的第二个 PR（`pdf.yml` 改用已发布的归档）还没有开始。
+
+### 13.3 下一步指令
+
+**给合并 agent**
+
+> 编排者验收通过 #30、#29、#27、#19、#23、#33 的合并结果。接着：
+> 1. 删除上面 13.2 第 1 项列出的 8 个已合并的远端分支（先确认每个分支都已在 `main` 里：`git merge-base --is-ancestor origin/<分支> origin/main`）。
+> 2. 保留 `feat/b3e-m2b`（#34，进行中）。
+> 3. **发布 `0.2.0-rc.1` 前先等用户确认**，不要自己触发 `release.yml`。
+
+**给 B3a**
+
+> `pdfium-8193-1` 已发布。请开分支 `feat/b3a-pdfium-archives-consume`，做第二个 PR（本文 7.4 第 3、4 项）：
+> - 新增 `crates/pdf/native/archives.json`，每个目标的下载地址（`https://github.com/CHEN010615/mk-core/releases/download/pdfium-8193-1/<文件名>`）和 SHA-256，从已发布的 `pdfium-archives.json` 复制，不手写；
+> - `pdf.yml` 的 Linux 和 Android 任务改用 `install.sh <目标> <地址> <SHA-256> <缓存目录>`，缓存键用 SHA-256，**不再从源码构建，也不保留回退分支**；
+> - 更新 `crates/pdf/README.md`；
+> - 记录冷缓存和命中缓存各自的耗时，Android 两个 ABI 的静态链接和 16 KiB 对齐检查继续通过；
+> - 在 PR 描述里列出 B3f 需要的信息：每个目标归档的字节数、解压后 `libpdfium.a` 的大小、许可证文件清单。
+> - 编排者已核对：已发布归档的 SHA-256 与清单一致，`mk-pdf` 用 darwin 归档 12 项测试通过。
+
+**给 B3e**
+
+> M2a 和方案已合并。继续 M2b（#34）：做完把 PR 从草稿转为正式 PR，通知编排者验收；验收通过前不要合并。M2c 在 M2b 合并后开始。
+
+**给 B5**
+
+> #19 已合并，E5 的 Release 已发布，编排者已匿名下载并核对 SHA-256。B5 完成，没有待办。
+
+**给 iOS agent（B1）**
+
+> 任务说明见 `docs/plans/tasks/B1-ios-app.md`。`mk-app-ios` 仓库已创建（目前是公开的，不要提交签名团队 ID、证书和令牌）。`0.2.0-rc.1` 发布前先按任务说明的“开工条件”用本地构建的 Fake XCFramework 搭工程。开工前先回答任务说明 §1 的两项，交给编排者。
+
+### 13.4 编排者的待办
+
+- B3f 的任务说明（`B3f-api-root.md`）写于数字状态码、`EmbeddingConfig`、`preprocessing_version`、自建 pdfium 归档、`llm` 的 Android 初始化入口之前，要重写；在 M2b、M2c 完成前更新即可。
+- M2b 开放后评审。
