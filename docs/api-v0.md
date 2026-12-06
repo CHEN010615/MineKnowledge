@@ -320,7 +320,7 @@ VectorLibraryService
 | `create_library` | `selection` 展开、去重后不能为空，否则返回 `InvalidArgument`。成员里没有当前模型向量的文档进入向量化任务；当前模型还没下载时，先创建下载任务（v1-scope.md §3.2 第 4、5 条） |
 | `add_members` | 已经是成员的文档忽略 |
 | `remove_members` / `delete_library` | 只改成员表，不删除向量（v1-scope.md §3.2 第 9 条）。向量化任务里只属于这个库的文档移出任务 |
-| `retry_failed` | 把向量化失败的成员重新加入任务；下载失败时重新创建下载任务；没有失败的成员时两个任务 ID 都为空 |
+| `retry_failed` | 把向量化失败的成员重新加入任务；下载失败时重新创建下载任务；没有失败的成员时两个任务 ID 都为空。用 `cancel_job` 取消向量化任务后，尚未完成的成员记为失败（错误码 `Cancelled`），也可以用 `retry_failed` 重新开始（2026-12-07 补充） |
 
 - 向量库名称不能重复，重复时返回 `NameConflict`（设计方的判断）。
 - 建库前，App 可以用 `embedding_models().current_model()` 查看模型是否已下载，没下载时先提示下载量（§9）。
@@ -376,7 +376,8 @@ SearchService
 
 - 关键词检索和本地语义检索合并排序，只在向量库成员中查找，不联网（v1-scope.md §3.3）。
 - `limit` 取 1～100，App 通常传 20。
-- 由用户提交触发，不随输入实时检索：每次调用都会写入一条历史记录（设计方的判断）。
+- 由用户提交触发，不随输入实时检索：每次成功的调用都会写入一条历史记录（设计方的判断），包括零命中和只做了关键词检索的情况；返回错误或被取消的调用不写历史（2026-12-07 补充）。
+- 查询超过当前模型的最大 token 数时只做关键词检索，`coverage.semantic_docs` 为 0（2026-12-07 补充，待用户确认）。
 - 当前模型还没下载时只做关键词检索，`coverage.semantic_docs` 为 0。
 - 向量库为空时返回 `LibraryEmpty`。
 - **首次语义检索可能要几秒**：App 启动后第一次语义检索需要把向量化模型加载进内存（默认模型约 0.6 GB）。App 可以在进入检索或对话页面时调用 `embedding_models().preload()` 提前加载；界面不能按毫秒级响应设计首次检索。
@@ -559,7 +560,7 @@ EmbeddingModelService
 - 第一版的目录：Qwen3-Embedding-0.6B（默认）、multilingual-e5-small（architecture.md §6.4）。
 - `switch_model` 的目标就是当前模型时返回 `InvalidArgument`；已有切换任务在进行时返回 `JobConflict`；剩余空间不够 `extra_storage_bytes` 时返回 `StorageFull`。
 - 新模型还没下载时，`switch_model` 先创建下载任务，切换任务排在它后面；两个任务都会出现在 `list_jobs` 里。
-- 取消切换用 `jobs().cancel_job`。
+- 取消切换用 `jobs().cancel_job`。切换已经提交（当前模型已换成新模型）、正在清理旧向量和旧模型文件时，取消返回 `NotAllowed`（2026-12-07 补充）。
 
 ## 10. JobService
 
