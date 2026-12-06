@@ -127,4 +127,4 @@
 | | `Failed { error }` | 错误的状态码 | — |
 | `ConnectionTestResult` | `ok: true` / `ok: false` + `error` | 20000 / 错误的状态码 | `latency_ms` |
 | `BackgroundRunOutcome` | `Finished` / `Stopped` | 20000 / 10300 | — |
-| `AdapterError`（App → core） | `NotFound` / `PermissionDenied` / `NotDownloaded` / `Unavailable` / `Io` / `Unexpected` | 40400 / 40301 / 50303 / 50302 / 50001 / 50000 | 不再带 `detail` |
+| `AdapterError`（App → core） | `NotFound` / `PermissionDenied` / `NotDownloaded` / `Unavailable` / `Io` / `Unexpected` | 40400 / 40301 / 50303 / 50302 / 50001 / 50000 | 不再带 `detail`；类型是只有 `Failure { code }` 一个变体的枚举（UniFFI 的回调错误必须是枚举）；未声明的数字当作 50000 |

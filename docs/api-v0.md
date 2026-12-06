@@ -761,10 +761,10 @@ ProviderService
 ### 13.1 定义
 
 ```
-record AdapterError {                                   // 适配器方法的错误
-  code: u32,                                            // status-codes.md：40400 不存在、40301 没有权限、50303 云端文件未下载到本机、
-                                                        // 50302 暂时不可用（例如安全存储未解锁）、50001 读写失败、50000 其他错误
-}
+enum AdapterError {                                     // 适配器方法的错误；UniFFI 的回调错误必须是枚举，所以只有一个变体（和 CoreError 一样）
+  Failure { code: u32 },                                // status-codes.md：40400 不存在、40301 没有权限、50303 云端文件未下载到本机、
+                                                        // 50302 暂时不可用（例如安全存储未解锁）、50001 读写失败、50000 其他错误；
+                                                        // 其他数字一律当作 50000
 // Rust 侧为 AdapterError 实现 From<UnexpectedUniFFICallbackError>：App 抛出未声明的错误时转成 code 50000，不会导致崩溃
 
 trait FileSource {
