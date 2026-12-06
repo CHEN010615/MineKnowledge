@@ -13,6 +13,8 @@
 
 ## 1. 开工前要确认的事
 
+> **第 1 项已确认（用户 2026-12-06）**：上游 pdfium-binaries 只发布动态库，改为用固定的 Chromium 源码（`chromium/8193`）和上游打包脚本自建静态库；每个版本只构建一次，归档和 SHA-256 发布在 `mk-core` 的 Release 附件（architecture.md §6）。第 3 项（生成字符的规则）仍待确认。
+
 1. **pdfium 预编译库的来源和版本**，提给编排者，由编排者转给用户确认：
    - 建议用 [bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) 的某个固定 release（`chromium/<编号>`），所有平台同一个编号。
    - 需要的切片：iOS 真机 arm64、iOS 模拟器 arm64、Android arm64-v8a 和 x86_64、Linux x86_64（测试用）。

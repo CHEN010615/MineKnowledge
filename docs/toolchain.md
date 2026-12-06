@@ -33,6 +33,10 @@
 | Gradle | 8.14.3 | 同上 | 同上 |
 | Android Gradle Plugin | 8.11.1 | `mk-core/android/build.gradle.kts` | A6 的 AAR 构建 |
 | Kotlin | 2.2.20 | `mk-core` 的 Gradle 工程 | A5、A6 |
+| SQLite | `rusqlite 0.43.0` bundled，SQLite 3.54.1 | `mk-core/Cargo.toml` 的 workspace 依赖 | B3c 在 macOS 实测 FTS5 trigram 和查询取消，iOS 两切片交叉链接 |
+| llama.cpp | `b12925`（`58bd04a058809625c626f84ca2b0158481fa8006`） | B3b 固定源码与校验值 | macOS CPU 推理与绑定，iOS 两切片 Metal 静态构建 |
+| pdfium 静态库 | `chromium/8193`（`ae33e57aff13857a4dd73b4bf59d399ab6d51da7`），项目自建静态库 | `mk-core/crates/pdf/native/build.sh` | B3a：Linux 和 Android 两个 ABI 在 CI 上构建并测试，iOS 两切片和 macOS 在本机构建 |
+| rustls-platform-verifier | Rust 0.7.1，Android AAR 0.2.0 | B3d 依赖清单和真实版 AAR 发布元数据 | B3d 在 macOS 实测证书错误及取消，Android 两个 Rust 目标通过 JNI 类型检查 |
 
 `Cargo.lock` 提交到仓库，库和产物都按它构建。
 
@@ -44,10 +48,8 @@
 |---|---|---|---|
 | App 工程的 JDK、Gradle、AGP、Kotlin | 沿用 §2 里 `mk-core` 的版本是否可行；不可行时提出要改哪一项 | `mk-app-android` 负责方（B2） | B2 |
 | compileSdk / targetSdk | 不低于 34 | 同上 | B2 |
-| llama.cpp | release tag | `embed` 负责方（B3b） | B3b |
-| pdfium 预编译库 | 来源和版本 | `pdf` 负责方（B3a） | B3a |
-| SQLite | `rusqlite` 的 `bundled` 版本，要带 FTS5 和 trigram 分词器 | `index` 负责方（B3c） | B3c |
-| rustls-platform-verifier | 版本，以及 Android 上的初始化要求 | `llm` 负责方（B3d） | B3d、B3f |
+| pdfium 静态库的发布 | 五个目标的归档发布到 `mk-core` Release 附件，CI 和 B3f 改为按地址下载 | B3a | B3f |
+| Android 证书验证器集成 | 真实 AAR 的 JNI 初始化、Manifest 合并及 Gradle 消费 | B3f、B2 | B3f、B2 |
 
 确认之后，在本节把版本填进“已确定”的表，并写明验证方式；没有验证过的版本不写进去。
 
