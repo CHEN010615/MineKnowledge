@@ -270,7 +270,7 @@ core 保留切换 Embedding 模型的能力，用户可以在 App 里自行切�
 | core AAR（真实版、Fake 版） | GitHub Packages（Maven） | `com.mineknowledge:core:<版本>`、`com.mineknowledge:core-fake:<版本>` |
 | core XCFramework（真实版、Fake 版） | `mk-core` 的 GitHub Release 附件（zip） | `mk-core` 根目录的 `Package.swift` 用 `binaryTarget(url:checksum:)` 引用，`mk-app-ios` 按 git tag 依赖 |
 | 调试符号（dSYM、未裁剪的 `.so`） | 同一个 Release 的附件 | 崩溃符号化脚本按版本下载 |
-| Embedding 模型 | 模型描述里列出的公开下载地址（可以有多个，按顺序尝试）：模型发布方的原始地址，或项目自己托管的公开地址 | App 下载后校验 SHA-256（multilingual-e5-small 没有官方 GGUF，需要项目自己转换并公开托管，地址由用户决定，见 B5） |
+| Embedding 模型 | 模型描述里列出的公开下载地址（可以有多个，按顺序尝试）：模型发布方的原始地址，或项目自己托管的公开地址 | App 下载后校验 SHA-256（multilingual-e5-small 没有官方 GGUF，由项目自己转换，托管为 `mk-core` 的 Release 附件，公开仓库的附件可以匿名下载，见 B5） |
 
 - 发布流水线先构建并计算 XCFramework 的校验和，再提交 `Package.swift`、打 tag、上传附件。
 - 已发布的版本不可覆盖；每个 zip 附件同时发布 SHA-256。

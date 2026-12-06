@@ -127,9 +127,9 @@ architecture.md §6 已确定（用户 2026-12-06 确认）：向量归一化后
 
 你的产出会被 B3f（组合根）直接写进模型目录常量，也会让 B3e（domain）的分块上限得到最终确认，所以数据要准确、可复现。
 
-### 托管位置（等用户确认）
+### 托管位置（用户已确认，2026-12-06）
 
-建议：用 `mk-core` 的 GitHub Release 附件托管 e5 的 GGUF。mk-core 现在是公开仓库，Release 附件可以匿名下载，不再需要令牌（v1-scope 里写“私有仓库的 Release 附件需要令牌”的前提已经不成立）。单文件不超过 2 GB，e5 的 Q8_0 约百兆，可以。**上传前由用户确认托管位置，你先把文件、校验值和上传步骤准备好，不要自己创建公开的 Release。** 如果用户选了 Hugging Face 或其他地址，换成对应的上传说明即可。
+用 `mk-core` 的 GitHub Release 附件托管 e5 的 GGUF。mk-core 现在是公开仓库，Release 附件可以匿名下载，不再需要令牌（v1-scope 里写“私有仓库的 Release 附件需要令牌”的前提已经不成立）。单文件不超过 2 GB，e5 的 Q8_0 约百兆，可以。位置已定，但创建公开的 Release 属于对外可见的操作：**你先把文件、校验值、Release 说明和上传命令准备好，交给编排者，由用户确认后上传，不要自己创建 Release。** 标签不以 `v` 开头（避免和 core 版本标签混淆），格式 `models-<模型名>-<序号>`，例如 `models-e5-small-1`。
 
 ### 要做的事
 
@@ -160,7 +160,7 @@ architecture.md §6 已确定（用户 2026-12-06 确认）：向量归一化后
 | 一致性 | 分词逐 token 一致；向量余弦 ≥ 0.999；两个模型都有结果表 |
 | 分块预算 | 第 3 项的复验结果齐全 |
 | 目录数据 | 第 4 项的两张表齐全 |
-| 托管 | 用户确认位置并上传后，匿名下载验证通过 |
+| 托管 | 用户确认并上传后，匿名下载验证通过 |
 | lint | `cargo fmt --all --check`；`python3 scripts/check-deps.py`；改了 Rust 代码时 `cargo clippy --locked -p mk-embed --all-targets -- -D warnings` |
 
 ### 参考

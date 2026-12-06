@@ -198,7 +198,7 @@ B4、B5 只依赖文档，可随时开始
 #### B5 模型托管与转换（M）
 
 - **负责方**：`mk-core / embed` 的负责方，或单独的智能体
-- **需要用户决定**：multilingual-e5-small 的 GGUF 放在哪个公开地址（architecture.md §7.1）
+- **托管位置（已确认，2026-12-06）**：`mk-core` 的 Release 附件（公开仓库，匿名可下载）；上传由用户确认后执行（architecture.md §7.1）
 - **内容**：
   1. 转换 multilingual-e5-small 的 GGUF。
   2. 按 architecture.md §11 做“模型转换一致性”验证：分词结果一致，同一批文本的向量余弦相似度不低于 0.999。
@@ -218,7 +218,7 @@ B4、B5 只依赖文档，可随时开始
 |---|---|
 | GitHub 仓库的所有者和仓库名，以及是否私有（文档默认私有） | A1、A6 |
 | GitHub Packages 发布权限、macOS runner 额度 | A6 |
-| multilingual-e5-small 的 GGUF 托管地址 | B5 |
+| multilingual-e5-small 的 GGUF 托管地址：已确认放在 `mk-core` 的 Release 附件（2026-12-06） | B5 |
 | 内置厂商名单、系统提示等（B3e §1 的表）：由 B3e 负责方提出方案，用户拍板。分块参数已确认（2026-12-06） | B3e |
 | pdfium 来源和生成字符的处理规则：都已确认（2026-12-06）。来源是自建静态库，版本 `chromium/8193` | B3a |
 | llama.cpp 版本、绑定方式 | B3b |
