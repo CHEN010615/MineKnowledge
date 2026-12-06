@@ -818,8 +818,8 @@ enum BackgroundWork { Import, Embed }
 |---|---|---|
 | `FileSource` | `UIDocumentPickerViewController`（`asCopy: false`）返回的安全作用域 URL。第一次 `read` 时调用 `startAccessingSecurityScopedResource()`，并用 `NSFileCoordinator` 协调读取，这会触发 iCloud 文件的下载；下载失败返回 50303。`finish()` 时停止访问 | `ACTION_OPEN_DOCUMENT` 返回的 content URI。第一次 `read` 时用 `ContentResolver.openInputStream` 打开，顺序读取（部分 provider 返回的是管道，不能定位，所以只用顺序读）；`size()` 取 `OpenableColumns.SIZE`，可能为空 |
 | `FolderSource` | 选择文件夹得到安全作用域 URL，用 `FileManager.enumerator` 递归枚举，未下载的 iCloud 占位文件（`.名称.pdf.icloud`）按 `名称.pdf` 列出；子文件的访问依赖文件夹的安全作用域，所以文件夹最后 `finish()` | `ACTION_OPEN_DOCUMENT_TREE` 返回的树 URI，用 `DocumentsContract.buildChildDocumentsUriUsingTree` 递归查询，按扩展名或 MIME 类型 `application/pdf` 筛选 |
-| 持久令牌 | `persistent_token` 返回 URL 的 `bookmarkData()`（Base64）；`resolve_*` 用 `URL(resolvingBookmarkData:bookmarkDataIsStale:)` 还原，失效时返回 `PermissionDenied` | 调用 `takePersistableUriPermission` 后返回 URI 字符串；`release` 时调用 `releasePersistableUriPermission`，避免占满系统对持久授权数量的上限。选文件夹时只持久化树 URI |
-| `SecretStore` | Keychain，`kSecClassGenericPassword`，可访问性 `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`，不同步到 iCloud；设备重启后首次解锁前返回 `Unavailable` | Android Keystore 生成的 AES-GCM 密钥加密后存入 App 私有存储；密文文件和 `data_dir` 都在备份规则（`dataExtractionRules`）中排除，因为 Keystore 的密钥不会随备份恢复；解密失败时当作没有这个键 |
+| 持久令牌 | `persistent_token` 返回 URL 的 `bookmarkData()`（Base64）；`resolve_*` 用 `URL(resolvingBookmarkData:bookmarkDataIsStale:)` 还原，失效时返回 40301 | 调用 `takePersistableUriPermission` 后返回 URI 字符串；`release` 时调用 `releasePersistableUriPermission`，避免占满系统对持久授权数量的上限。选文件夹时只持久化树 URI |
+| `SecretStore` | Keychain，`kSecClassGenericPassword`，可访问性 `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`，不同步到 iCloud；设备重启后首次解锁前返回 50302 | Android Keystore 生成的 AES-GCM 密钥加密后存入 App 私有存储；密文文件和 `data_dir` 都在备份规则（`dataExtractionRules`）中排除，因为 Keystore 的密钥不会随备份恢复；解密失败时当作没有这个键 |
 | `BackgroundScheduler` | 第一版空实现，直接返回成功（v1-scope.md §3.7）；以后用 `BGContinuedProcessingTask`，任务开始时调用 `run_in_background`，到期时调用 `stop_background_run` | 以后用 WorkManager：`Worker.doWork` 里调用 `run_in_background`，`onStopped` 时调用 `stop_background_run`；第一版只有占位实现 |
 
 iOS 卸载 App 后 Keychain 条目仍会保留；重装后由第 5 条的清理逻辑删除孤立的键。
