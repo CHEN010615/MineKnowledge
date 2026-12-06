@@ -494,3 +494,73 @@ B5 在 #19 里发现：对固定的 E5 GGUF，输入 `"ạ́"`（`a` 后面跟�
 > 1. 先完成 9.3 的两件事：M1 的空白分块修正（单独小 PR）、更新方案文档（§6 写入上面三项决定，§10 按 9.2 修改）。
 > 2. M1 修正的 PR 里**不要新增**任何带描述字符串的错误构造；已有的不用现在改，等提案通过后统一改。
 > 3. **M2a 先不要开始写**，等编排者通知状态码提案的结论；通过后 M2a 直接按新接口写，避免返工。
+
+---
+
+## 十一、2026-12-07：数字状态码提案已批准，各 agent 的下一步
+
+用户已批准提案 `docs/proposals/2026-12-07-numeric-status-codes.md`（第 6 节四项都按建议）。已同步：`docs/status-codes.md`（状态码表）、`docs/api-v0.md`（§1.6 `Status`、§1.8、各状态记录、§12、§13 `AdapterError`、§15 第 7 条）、`docs/architecture.md` §5.2、`AGENTS.md` §3.7（错误和状态只用数字状态码，代码里不写错误描述）。
+
+### 11.1 顺序
+
+| 步骤 | 内容 | 负责方 | 依赖 |
+|---|---|---|---|
+| P1 | `EmbeddingProfile.preprocessing_version`（9.1） | `ports` 负责方 | 无，进行中 |
+| P2 | `ports` 增加状态码表模块，`PortError` 去掉描述文字 | `ports` 负责方 | P1 合并后 |
+| P3 | `api` 改用 `Status`、状态记录、数字 `AdapterError`；Fake、契约用例、绑定；版本 `0.2.0` | `api` 负责方 | P2 |
+| P4 | `domain` 改用状态码，去掉错误描述字符串 | B3e | P2；可与 P3 并行 |
+| P5 | `pdf`、`embed`、`index`、`llm` 去掉自己 crate 里的错误描述字符串 | B3a、B3b、B3c、B3d | P2 |
+| P6 | 发布 `0.2.0-rc.1` | 合并 agent 触发发布流水线，用户确认 | P3、P4、P5 |
+
+**状态码表只有一份，放在 `ports`**：`domain` 和 `api` 都依赖 `ports`，表放在这里，两边共用，不各写一份。
+
+### 11.2 给 `ports` 的负责方（P2，在 9.1 的 PR 合并之后另开分支 `feat/ports-status-codes`）
+
+> 用户已批准“错误和各类执行状态统一用数字状态码、代码里不写错误描述”（MineKnowledge `docs/proposals/2026-12-07-numeric-status-codes.md`，状态码表 `docs/status-codes.md`，规则见 `AGENTS.md` §3.7）。请在 `ports` 里：
+>
+> 1. 新增模块 `status`（`crates/ports/src/status.rs`，公开）：
+>    - 状态码表里每个码一个常量，名字用表里的标识（例如 `pub const NOT_FOUND: u32 = 40400;`），数值和表完全一致；
+>    - `pub fn retryable(code: u32) -> bool`：按表的“可重试”列；1xxxx、2xxxx 返回 false；
+>    - 测试：常量没有重复；每个码的第一位在 1、2、4、5 之内；`retryable` 与表一致（把表的“可重试”列写成测试数据）。
+> 2. `PortError`：去掉所有 `#[error("…")]` 描述，增加 `pub fn code(&self) -> u32`（每个变体映射到状态码表里最接近的码，例如 `Io(_)` → `FILE_UNREADABLE` 还是 `INTERNAL` 由你按 `error.rs` 里现有的对照表确定，写成注释表）；`Display` 只输出 `E` 加状态码。携带的非文字数据（`io::ErrorKind`、`EmbeddingFailure`）保留。
+> 3. 一致性套件的 `SuiteError::Violation("…")` 是测试断言，**不在范围内**，保持不变。
+> 4. 验证：`cargo test --locked -p mk-ports --all-features`、整仓测试和 clippy（排除 `mk-pdf`、`mk-embed`）、`scripts/check-bindings.sh`（绑定必须没有变化）、PR 上的 CI 全部通过。
+> 5. 不改 `api`、`domain` 和各实现 crate（它们在 P3～P5 里改）。如果改 `Display` 导致别处的测试断言失败，只改那些测试的断言，不改行为，并在 PR 描述里列出。
+
+### 11.3 给 `api` 的负责方（P3，P2 合并后，分支 `feat/api-status-codes`）
+
+> 用户已批准“错误和各类执行状态统一用数字状态码、代码里不写错误描述”。按 MineKnowledge 的 `docs/api-v0.md`（2026-12-07 修订版：§1.6、§1.8、§3～§11 的状态记录、§12、§13）和 `docs/status-codes.md` 修改 `crates/api`：
+>
+> 1. **类型**：`ErrorInfo` 改为 `Status { code: u32, retryable: bool }`，删除 `detail`；`CoreError::Failure { status }`；`EmbeddingState`、`LibraryStatus`、`TurnStatus`、`DownloadState`、`JobState`、`ImportOutcome`、`ConnectionTestResult`、`BackgroundRunOutcome` 改为 api-v0 写的“`status` 加可选数据字段”的记录，删除 `PauseReason`；`AdapterError` 改为 `{ code: u32 }`，删除 `Io`、`Unexpected` 的 `detail`；未声明的回调错误转成 50000。状态码常量和 `retryable` 用 `mk_ports::status`，`api` 里不再写一份。
+> 2. **代码里不写错误描述**（`AGENTS.md` §3.7）：去掉 `crates/api/src` 里所有 `#[error("…")]`、`ErrorInfo::new(…, "…")` 的描述字符串（现在在 `error.rs`、`adapters.rs`、`fake_errors.rs`、`state.rs`、`services/{chats,documents,jobs,providers}.rs`）。
+> 3. **Fake 和契约**：Fake 按新类型返回；`crates/api/contract/cases/*.json` 里的错误码名字和状态枚举改为数字状态码与数据字段（这些用例由你负责）；Rust 和 Kotlin 两个契约执行器同步修改；每个数据字段“在哪些状态码下必有”加断言。
+> 4. **绑定和版本**：重新生成 `bindings/`；根目录 `[workspace.package] version` 改为 `0.2.0`（`scripts/check-bindings-version.sh` 要求绑定变化时版本号同时变化）。这是大版本变更，PR 标题和描述写明。
+> 5. **验证**：`cargo test -p mk-api`、`scripts/run-contract-rust.sh`、`scripts/run-contract-kotlin.sh`、整仓测试和 clippy（排除 `mk-pdf`、`mk-embed`）、`scripts/check-bindings.sh`、`scripts/check-bindings-version.sh origin/main`、`scripts/build-ios-fake.sh`；PR 上的 CI 全部通过。
+> 6. 不改 `ports`、`domain` 和各实现 crate。
+
+### 11.4 给 B3e（P4；现有的 9.3、10.2 继续有效）
+
+> 用户已批准数字状态码提案（`docs/proposals/2026-12-07-numeric-status-codes.md`、`docs/status-codes.md`、`AGENTS.md` §3.7）。顺序：
+>
+> 1. 先完成 9.3：M1 空白分块的修正（小 PR）、更新 M2 方案文档。
+> 2. **P2 合并后**，另开分支 `refactor/b3e-status-codes`：`domain` 的错误和状态改用状态码——`types.rs` 里的 `ErrorCode` 枚举和带 `detail` 的 `ErrorInfo` 改为 `{ code: u32, retryable: bool }`（常量和 `retryable` 用 `mk_ports::status`）；去掉所有构造错误时的描述字符串（现在在 `documents.rs`、`jobs.rs`、`lib.rs`、`store.rs`、`types.rs`）；`PortError` 到状态码的映射只在 `domain` 边界做一次。M1 的测试按新类型改断言，行为不变。
+> 3. 这个 PR 合并后，开始 M2a，按 M2 方案、9.2 的结论和新的状态码写。
+
+### 11.5 给 B3a、B3b、B3c、B3d（P5，P2 合并后，各自一个小 PR）
+
+> 用户已批准“错误和各类执行状态统一用数字状态码、代码里不写错误描述”（`AGENTS.md` §3.7）。P2（`ports` 的状态码表）合并后，检查你负责的 crate：
+>
+> 1. 生产代码里不能有错误描述字符串：`#[error("…")]`、构造错误时传入的描述、把第三方库的错误信息转成字符串保存或传递。已知的一处：`crates/llm/src/download.rs` 的 `attempt.error("model download redirect rejected")`（B3d：改为传一个只携带状态码的错误类型）。其余由你按 `AGENTS.md` §3.7 第 6 条的关键词自查。
+> 2. **不在范围内**：测试断言、`build.rs` 和脚本的报错、`expect("…")` 这类程序错误断言。
+> 3. 行为不变，测试全部通过；PR 描述里列出改了哪些地方、哪些按规则保留。
+> 4. 你们手上还在进行的任务（B3a 8.3、B3b 8.1）照常做，不受影响；P5 另开分支。
+
+### 11.6 给合并 agent
+
+> 合并顺序（每次一个；`Cargo.lock` 冲突让负责方 rebase 后用 `cargo build` 重新生成）：
+>
+> 1. B3e 的 M1 空白分块修正（验收后）；PR #22（B3b，验收后）；`ports` 的 P1（9.1，验收后）。#22 和 P1 都改 `crates/embed`，后合并的一方先 rebase。
+> 2. P2（`ports` 状态码）→ P3（`api`）和 P4（`domain`）→ P5（四个实现 crate）。
+> 3. 全部合并后，用 `release.yml` 发布 `0.2.0-rc.1`：发布前先告诉编排者，由用户确认后再触发。
+>
+> 每个 PR 都要先经编排者验收，再合并。

@@ -1,7 +1,7 @@
 # MineKnowledge core 接口 v0
 
 - 日期：2026-11-29
-- 状态：已冻结（2026-11-29）；修订：2026-12-02 适配器的 `close()` 改名为 `finish()`、`AdapterError` 的 `message` 改名为 `detail`（[提案](proposals/2026-12-02-adapter-rename-for-kotlin.md)）
+- 状态：已冻结（2026-11-29）；修订：2026-12-02 适配器的 `close()` 改名为 `finish()`（[提案](proposals/2026-12-02-adapter-rename-for-kotlin.md)）；2026-12-07 错误和各类执行状态统一为数字状态码，删除所有描述文字字段（[提案](proposals/2026-12-07-numeric-status-codes.md)，大版本变更，core 版本改为 0.2.0）
 - 相关文档：[v1-scope.md](v1-scope.md)（功能与规则）、[architecture.md](architecture.md)（架构）
 
 本文定义 `mk-core` 的 v0 接口：§1～§14 是 App 与 core 之间的对外接口（`api` crate，经 UniFFI 生成 Swift 与 Kotlin 绑定），包括平台适配器（§13）和 Fake 版 core（§14）；§15 是 core 内部各 crate 之间的接口（`ports` crate）。冻结后发布只包含 Fake 实现的 `mk-core` 0.1.0（architecture.md §9 第 2 步）。
@@ -88,20 +88,20 @@ enum DataChange {
 ### 1.6 错误
 
 ```
-record ErrorInfo {
-  code: ErrorCode,       // §12 的错误码，App 按它决定文案
-  retryable: bool,       // 原样重试是否可能成功
-  detail: String,        // 只用于日志的脱敏说明，不显示给用户，不含 API Key、文档正文、用户问题
+record Status {
+  code: u32,             // 状态码，见 status-codes.md；App 按它决定文案
+  retryable: bool,       // 原样重试是否可能成功；只有 4xxxx、5xxxx 可能为 true
 }
 
 enum CoreError {         // 所有方法抛出的错误
-  Failure { info: ErrorInfo },
+  Failure { status: Status },   // status.code 只会是 4xxxx、5xxxx
 }
 ```
 
 - 方法出错时抛出 `CoreError::Failure`。
-- 事件和记录里需要携带错误时（任务失败、回答失败、测试连接失败），使用普通记录 `ErrorInfo`，不使用 `CoreError`。
-- 只有一个变体是有意的：App 只需要一种捕获方式，按 `info.code` 区分。
+- 执行结果和状态（任务、导入、文档的向量化、向量库、模型下载、对话轮次、测试连接、后台运行）都用 `Status` 表示：1xxxx 未结束，2xxxx 成功，4xxxx、5xxxx 失败；失败的状态码和 `CoreError` 用同一套。数据字段只在部分状态码下有值，字段注释写明在哪些状态码下必有。
+- 不传任何描述文字（没有 `detail`、`message` 之类的字段），文案由 App 按状态码决定（[status-codes.md](status-codes.md)）。
+- 只有一个变体是有意的：App 只需要一种捕获方式，按 `status.code` 区分。
 
 ### 1.7 分页
 
@@ -116,7 +116,7 @@ record XxxPage { items: Vec<Xxx>, next_cursor: Option<String> }   // next_cursor
 
 ### 1.8 向前兼容
 
-- 小版本可以给枚举（事件、错误码、状态）增加新值。App 处理这些枚举时必须有默认分支，遇到不认识的值时：事件忽略，错误码显示通用错误文案，状态显示为“未知”。
+- 小版本可以给枚举（事件）增加新值，也可以增加新的状态码。App 处理事件时必须有默认分支，遇到不认识的事件忽略；遇到不认识的状态码，先按 `code / 100`、再按第一位大类显示通用文案（[status-codes.md](status-codes.md) 第 1 节）。
 - 小版本可以给记录增加字段。
 - 删除或改变已有方法、字段、枚举值的含义，属于大版本变更（architecture.md §7.2）。
 
@@ -165,7 +165,7 @@ record DeviceProfile {
 
 - 用顶层函数而不是静态方法或异步构造器：UniFFI 对后两者的支持随版本变化，顶层函数在所有版本都可用。适配器作为独立参数传入，不放进记录。
 - 一个进程里只打开一个 `Core`。同一个 `data_dir` 不能被两个 `Core` 同时打开，第二个返回 `StorageLocked`。
-- `open_core` 会打开数据库、执行必要的数据迁移，并恢复上次未完成的任务。恢复的任务处于 `Paused { Background }` 状态，直到 App 调用 `jobs().enter_foreground()`。
+- `open_core` 会打开数据库、执行必要的数据迁移，并恢复上次未完成的任务。恢复的任务处于状态码 10300（`PausedBackground`），直到 App 调用 `jobs().enter_foreground()`。
 - `data_dir` 和 `cache_dir` 是 App 自己的私有目录，由组合根传入，不属于 architecture.md §5.2 所说的“用户选择的文件路径”。
 
 | 平台 | `data_dir` | `cache_dir` |
@@ -189,12 +189,11 @@ record Document {
   library_count: i32,               // 属于几个向量库
 }
 
-enum EmbeddingState {
-  NotEmbedded,                      // 没有当前模型的向量（从未进过向量库，或切换模型后尚未重算）
-  Queued,
-  Embedding { done_chunks: i32, total_chunks: i32 },
-  Embedded,                         // 已有当前模型的向量
-  Failed { error: ErrorInfo },
+record EmbeddingState {             // 当前模型下这个文档的向量化状态
+  status: Status,                   // 10000 没有当前模型的向量（从未进过向量库，或切换模型后尚未重算）、10100 排队中、
+                                    // 10200 向量化中、20000 已有当前模型的向量、4xxxx/5xxxx 失败
+  done_chunks: Option<i32>,         // status 为 10200 时必有
+  total_chunks: Option<i32>,        // status 为 10200 时必有
 }
 
 record DocumentQuery {
@@ -234,7 +233,7 @@ DocumentService
 
 1. **复制阶段**：按顺序逐个读取用户选择的文件，边复制到 `data_dir` 的暂存区边计算 SHA-256；内容重复的文件丢弃副本，记为“跳过”。
 2. **提取阶段**：对复制完成的文件提取文本、分块、写入词法索引。复制阶段全部完成后才开始提取（设计方的判断），让依赖用户文件访问权限的时间尽量短。
-3. **被终止后恢复**：导入开始时，core 向每个 `FileSource` 取一个持久令牌（`persistent_token()`，§13.1）并保存。App 被系统终止后，下次启动时 core 用 `SourceResolver` 按令牌重新打开还没复制的文件，从中断处继续（v1-scope.md §3.1.1 第 9 条）。取不到令牌、或者令牌已失效的文件，在导入结果里记为 `Interrupted`，提示用户重新选择。
+3. **被终止后恢复**：导入开始时，core 向每个 `FileSource` 取一个持久令牌（`persistent_token()`，§13.1）并保存。App 被系统终止后，下次启动时 core 用 `SourceResolver` 按令牌重新打开还没复制的文件，从中断处继续（v1-scope.md §3.1.1 第 9 条）。取不到令牌、或者令牌已失效的文件，在导入结果里记为 41000（`SourceGone`），提示用户重新选择。
 4. 复制完成后，core 通过 `SourceResolver.release(token)` 通知 App 释放持久权限。
 
 ## 4. GroupService
@@ -271,11 +270,12 @@ record LibrarySummary {
   updated_at: i64,
 }
 
-enum LibraryStatus {
-  Empty,                                          // 没有成员
-  Ready,                                          // 所有成员都已有当前模型的向量
-  Embedding { done_docs: i32, total_docs: i32 },  // 有成员在排队、下载模型或正在向量化
-  PartiallyFailed { failed_docs: i32 },           // 没有进行中的工作，但有成员向量化失败
+record LibraryStatus {
+  status: Status,                   // 20400 没有成员、20000 所有成员都已有当前模型的向量、
+                                    // 10200 有成员在排队、下载模型或正在向量化、20600 没有进行中的工作但有成员向量化失败
+  done_docs: Option<i32>,           // status 为 10200 时必有
+  total_docs: Option<i32>,          // status 为 10200 时必有
+  failed_docs: Option<i32>,         // status 为 20600 时必有
 }
 
 record LibraryMember {
@@ -320,7 +320,7 @@ VectorLibraryService
 | `create_library` | `selection` 展开、去重后不能为空，否则返回 `InvalidArgument`。成员里没有当前模型向量的文档进入向量化任务；当前模型还没下载时，先创建下载任务（v1-scope.md §3.2 第 4、5 条） |
 | `add_members` | 已经是成员的文档忽略 |
 | `remove_members` / `delete_library` | 只改成员表，不删除向量（v1-scope.md §3.2 第 9 条）。向量化任务里只属于这个库的文档移出任务 |
-| `retry_failed` | 把向量化失败的成员重新加入任务；下载失败时重新创建下载任务；没有失败的成员时两个任务 ID 都为空。用 `cancel_job` 取消向量化任务后，尚未完成的成员记为失败（错误码 `Cancelled`），也可以用 `retry_failed` 重新开始（2026-12-07 补充） |
+| `retry_failed` | 把向量化失败的成员重新加入任务；下载失败时重新创建下载任务；没有失败的成员时两个任务 ID 都为空。用 `cancel_job` 取消向量化任务后，尚未完成的成员记为失败（状态码 49900，`Cancelled`），也可以用 `retry_failed` 重新开始（2026-12-07 补充） |
 
 - 向量库名称不能重复，重复时返回 `NameConflict`（设计方的判断）。
 - 建库前，App 可以用 `embedding_models().current_model()` 查看模型是否已下载，没下载时先提示下载量（§9）。
@@ -425,11 +425,8 @@ record CitationSpan {
   index: i32,
 }
 
-enum TurnStatus {
-  InProgress,                      // 正在生成
-  Complete,
-  Stopped,                         // 用户停止，已生成的部分保留
-  Failed { error: ErrorInfo },
+record TurnStatus {
+  status: Status,                   // 10200 正在生成、20000 完成、49900 用户停止（已生成的部分保留）、4xxxx/5xxxx 失败
 }
 
 record Turn {
@@ -472,7 +469,7 @@ enum AnswerEvent {
   HistoryTrimmed { dropped_turns: i32 },      // 超出预算，丢弃了最早的几轮（v1-scope.md §3.4.3）
   Delta { text: String },                     // 已规范化的增量文本
   CitationAdded { citation: Citation },       // 回答里第一次出现 [n] 时发出
-  Finished { turn: Turn },                    // 这一轮已保存，状态为 Complete、Stopped 或 Failed
+  Finished { turn: Turn },                    // 这一轮已保存，状态码为 20000、49900 或 4xxxx/5xxxx
 }
 ```
 
@@ -480,14 +477,14 @@ enum AnswerEvent {
 |---|---|
 | 首次提示 | 用户还没确认联网提示时，`ask` 返回 `PrivacyNoticeRequired`；App 显示提示，用户确认后调用 `providers().acknowledge_privacy_notice()` 再重试（v1-scope.md §3.4.1 第 3 条） |
 | 流的结束 | 每个 `AnswerStream` 都以一个 `Finished` 事件结束，然后返回 `None`。失败也通过 `Finished`（状态为 `Failed`）告知，`next()` 本身不抛错 |
-| 停止 | `stop` 或 `cancel()` 之后，流先返回已排队的事件，再返回 `Finished`（状态为 `Stopped`） |
+| 停止 | `stop` 或 `cancel()` 之后，流先返回已排队的事件，再返回 `Finished`（状态码 49900） |
 | 离开页面 | 释放 `AnswerStream` 不会停止生成（§1.4）。回到对话页时调用 `watch_active_turn`：有正在生成的一轮时，返回的新流先发 `Started` 和一个包含已生成全部文本的 `Delta`，再继续推送；没有时返回 `None` |
 | 引用标记 | core 在系统提示里给片段编号，要求模型用 `[n]` 引用。core 识别 `[n]`、`[n, m]`、`[n][m]`、`【n】` 这几种写法，统一规范化成逐个的 `[n]` 后再输出；`citation_spans` 给出每个标记的位置，App 不需要自己解析。编号不存在的标记保留为普通文字，不出现在 `citation_spans` 里 |
 | 只读对话 | `read_only` 为 true 时，`ask`、`retry_last`、`switch_model` 返回 `ChatReadOnly` |
 | 同时只能有一轮 | 上一轮还在生成时调用 `ask` 或 `retry_last`，返回 `ChatBusy` |
-| 重新生成 | `retry_last` 只能用于状态为 `Stopped` 或 `Failed` 的最后一轮：删除这一轮，用同一个问题生成新的一轮（新的 `TurnId`）。最后一轮是 `Complete` 时返回 `NotAllowed` |
+| 重新生成 | `retry_last` 只能用于状态码为 49900 或 4xxxx/5xxxx 的最后一轮：删除这一轮，用同一个问题生成新的一轮（新的 `TurnId`）。最后一轮是 20000 时返回 `NotAllowed` |
 | 对话标题 | 创建时为空字符串，第一轮提问后自动设为问题的前 30 个字符（设计方的判断） |
-| 边生成边保存 | 生成过程中，core 定期把已生成的文本写入数据库，状态为 `InProgress`。App 被终止后，下次打开时这些轮次改为 `Failed { NetworkInterrupted }`，已生成的部分保留 |
+| 边生成边保存 | 生成过程中，core 定期把已生成的文本写入数据库，状态码为 10200。App 被终止后，下次打开时这些轮次改为 50401（`NetworkInterrupted`），已生成的部分保留 |
 | 离开前台 | 见 §10 的前后台规则 |
 
 ## 8. HistoryService
@@ -537,10 +534,10 @@ record EmbeddingModelInfo {
   download: DownloadState,
 }
 
-enum DownloadState {
-  NotDownloaded,
-  Downloading { done_bytes: i64, total_bytes: i64 },
-  Downloaded,
+record DownloadState {
+  status: Status,                   // 10000 未下载、10200 下载中、20000 已下载
+  done_bytes: Option<i64>,          // status 为 10200 时必有
+  total_bytes: Option<i64>,         // status 为 10200 时必有
 }
 
 record SwitchEstimate {
@@ -575,17 +572,9 @@ enum JobKind {
   SwitchModel { to: EmbeddingModelId },
 }
 
-enum JobState {
-  Queued,
-  Running,
-  Paused { reason: PauseReason },
-  Completed,
-  Failed { error: ErrorInfo },
-  Cancelled,
-}
-enum PauseReason {
-  Background,                              // App 不在前台
-  Preempted,                               // 切换模型让位给向量化任务
+record JobState {
+  status: Status,                   // 10100 排队中、10200 执行中、10300 已暂停（App 不在前台）、
+                                    // 10301 已暂停（切换模型让位给向量化任务）、20000 完成、49900 已取消、4xxxx/5xxxx 失败
 }
 
 record JobProgress {
@@ -605,12 +594,12 @@ record JobInfo {
   finished_at: Option<i64>,
 }
 
-enum ImportOutcome {
-  Imported { doc_id: DocId },
-  Skipped { existing_doc_id: DocId, existing_name: String },
-  Failed { error: ErrorInfo },
-  Interrupted,                              // 被终止后无法重新打开，需要重新选择（§3.2）
-  NotProcessed,                             // 任务被取消时还没处理
+record ImportOutcome {
+  status: Status,                   // 20000 已导入、20800 内容已存在（已跳过）、41000 被终止后无法重新打开，需要重新选择（§3.2）、
+                                    // 49901 任务被取消时还没处理、4xxxx/5xxxx 失败
+  doc_id: Option<DocId>,            // status 为 20000 时必有
+  existing_doc_id: Option<DocId>,   // status 为 20800 时必有
+  existing_name: Option<String>,    // status 为 20800 时必有
 }
 record ImportItem {
   relative_path: String,                    // 选文件时为文件名；选文件夹时为相对于该文件夹的路径
@@ -650,7 +639,7 @@ JobService
   async fn run_in_background(work: BackgroundWork) -> Result<BackgroundRunOutcome>
   fn stop_background_run()
 
-enum BackgroundRunOutcome { Finished, Stopped }
+record BackgroundRunOutcome { status: Status }   // 20000 已完成、10300 系统收回了后台时间，任务已暂停
 
 JobStream
   async fn next() -> Option<JobEvent>                 // 先发一次当前状态和进度；任务结束后发最终状态，然后返回 None
@@ -662,12 +651,12 @@ JobStream
 | 规则 | 说明 |
 |---|---|
 | 两条队列 | 导入任务一条队列；向量化、下载模型、切换模型一条队列。两条队列同时运行（v1-scope.md §3.2 第 10 条） |
-| 向量化队列的顺序 | 下载模型排在依赖它的任务前面。`Embed` 优先于 `SwitchModel`：切换模型进行中出现新的向量化需求时，切换任务在当前批次结束后让出，状态为 `Paused { Preempted }`，`Embed` 用当前模型完成后切换任务继续，并把这些文档也用新模型重算（v1-scope.md §3.2 第 10 条） |
-| 下载失败 | 依赖它的任务以 `Failed { ModelDownloadFailed }` 结束；用户通过 `retry_failed` 或 `download_current` 重试 |
+| 向量化队列的顺序 | 下载模型排在依赖它的任务前面。`Embed` 优先于 `SwitchModel`：切换模型进行中出现新的向量化需求时，切换任务在当前批次结束后让出，状态码为 10301（`PausedPreempted`），`Embed` 用当前模型完成后切换任务继续，并把这些文档也用新模型重算（v1-scope.md §3.2 第 10 条） |
+| 下载失败 | 依赖它的任务以 50201（`ModelDownloadFailed`）结束；用户通过 `retry_failed` 或 `download_current` 重试 |
 | 合并 | 已有排队中的 `Embed` 任务时，新的向量化需求并入这个任务，返回同一个 `JobId`（设计方的判断） |
 | 进入后台 | `enter_background()` 让所有运行中的任务停止提交新的工作（iOS 后台禁止提交 Metal 命令），等正在进行的批次结束、进度写入数据库后才返回。App 应在系统的短时后台执行（iOS `beginBackgroundTask`）中等待它返回。进入后台之后出现的推理错误按暂停处理，不记为失败 |
 | 回到前台 | `enter_foreground()` 让暂停的任务继续。`open_core` 之后，App 启动完成时也要调用一次 |
-| 后台中的回答 | 进入后台后，正在生成的回答继续，直到系统给的后台时间用完。App 在 `beginBackgroundTask` 的到期回调里调用 `suspend_streams()`：core 立即停止所有生成，把已生成的部分以 `Failed { NetworkInterrupted }` 保存后返回。core 不自己计时 |
+| 后台中的回答 | 进入后台后，正在生成的回答继续，直到系统给的后台时间用完。App 在 `beginBackgroundTask` 的到期回调里调用 `suspend_streams()`：core 立即停止所有生成，把已生成的部分以 50401（`NetworkInterrupted`）保存后返回。core 不自己计时 |
 | 保持屏幕常亮 | 有 `Embed`、`DownloadModel`、`SwitchModel` 任务处于 `Running` 时，App 保持屏幕常亮（iOS `isIdleTimerDisabled`，Android `FLAG_KEEP_SCREEN_ON`），没有时恢复 |
 | 进度频率 | `ProgressChanged` 最多每 250 毫秒发一次 |
 | 结束的任务 | 结束后保留到 App 调用 `dismiss_job`，最长保留 30 天，便于用户之后查看导入结果（设计方的判断） |
@@ -721,9 +710,8 @@ record ConnectionTest {
 }
 
 record ConnectionTestResult {
-  ok: bool,
-  error: Option<ErrorInfo>,         // ok 为 false 时的原因
-  latency_ms: Option<i32>,
+  status: Status,                   // 20000 成功，4xxxx/5xxxx 失败的原因
+  latency_ms: Option<i32>,          // status 为 20000 时必有
 }
 ```
 
@@ -757,51 +745,14 @@ ProviderService
 | 删除 | 删除厂商或模型时，正在使用它的对话保留；下次提问前需要 `switch_model`，否则返回 `ModelNotConfigured`。默认模型被删除时变为空 |
 | 内置厂商名单 | 由 core 内置，随 core 版本更新；具体名单和预置模型在实现时确定（v1-scope.md §8） |
 
-## 12. 错误码
+## 12. 状态码
 
-| 分类 | 错误码 | 可重试 | 含义 |
-|---|---|---|---|
-| 通用 | `Internal` | 否 | core 内部错误 |
-| | `Cancelled` | 否 | 被取消 |
-| | `NotFound` | 否 | ID 不存在或已被删除 |
-| | `InvalidArgument` | 否 | 参数不合法（空名称、空清单、超出范围等） |
-| | `NameConflict` | 否 | 分组或向量库重名 |
-| | `NotAllowed` | 否 | 操作不允许（例如删除“未分组”、重新生成已完成的一轮） |
-| | `StorageFull` | 是 | 设备空间不足 |
-| | `StorageLocked` | 否 | `data_dir` 已被另一个 `Core` 打开 |
-| | `StorageCorrupted` | 否 | 数据库损坏 |
-| | `SecretUnavailable` | 是 | 系统安全存储暂时不可用（例如设备重启后尚未解锁） |
-| 导入 | `FileUnreadable` | 是 | 读取用户选择的文件失败 |
-| | `FilePermissionDenied` | 否 | 没有读取权限，或权限已失效 |
-| | `FileNotDownloaded` | 是 | 云端文件（例如 iCloud）未能下载到本机 |
-| | `NotPdf` | 否 | 不是 PDF 文件 |
-| | `PdfEncrypted` | 否 | 加密的 PDF |
-| | `PdfCorrupted` | 否 | 损坏的 PDF |
-| | `PdfNoText` | 否 | 没有文字层（扫描版） |
-| 向量化 | `ModelNotDownloaded` | 是 | 需要的向量化模型还没下载 |
-| | `ModelDownloadFailed` | 是 | 下载失败 |
-| | `ModelChecksumMismatch` | 是 | 下载的文件校验不通过，已删除 |
-| | `EmbeddingFailed` | 是 | 推理出错 |
-| | `OutOfMemory` | 是 | 内存不足 |
-| 任务 | `JobConflict` | 否 | 已有同类任务在进行 |
-| | `JobNotFinished` | 是 | 任务还没结束 |
-| 检索与对话 | `LibraryEmpty` | 否 | 向量库没有成员 |
-| | `ChatReadOnly` | 否 | 对话所用的向量库已删除 |
-| | `ChatBusy` | 是 | 上一轮还在生成 |
-| | `PrivacyNoticeRequired` | 否 | 用户还没确认联网提示 |
-| | `ModelNotConfigured` | 否 | 对话或默认模型不存在 |
-| | `ContextTooSmall` | 否 | 模型的上下文放不下最少的内容 |
-| 三方模型 | `ApiKeyMissing` | 否 | 没有设置 API Key |
-| | `ApiKeyInvalid` | 否 | 厂商返回 401 或 403 |
-| | `RateLimited` | 是 | 厂商返回 429 |
-| | `ProviderModelNotFound` | 否 | 厂商返回模型不存在 |
-| | `ContentRejected` | 否 | 厂商因内容策略拒绝 |
-| | `ProviderUnavailable` | 是 | 厂商返回 5xx |
-| | `ProviderError` | 否 | 厂商返回的其他错误 |
-| 网络 | `NetworkUnavailable` | 是 | 无法连接 |
-| | `NetworkTimeout` | 是 | 超时 |
-| | `NetworkInterrupted` | 是 | 连接中断（包括后台时间用完、App 被终止） |
-| | `TlsError` | 否 | 证书校验失败 |
+状态码表见 [status-codes.md](status-codes.md)（2026-12-07 起取代原来的 `ErrorCode` 枚举）。要点：
+
+- 5 位整数，`HTTP 状态 × 100 + 序号`：1xxxx 未结束，2xxxx 成功，4xxxx 需要用户或调用方处理，5xxxx core、系统或外部服务出错。
+- 本文其他地方用状态码的标识指代状态码，例如“返回 `NotFound`”指返回状态码 40400 的 `CoreError`。
+- 是否可重试由 core 在 `Status.retryable` 里给出，每个状态码的取值见状态码表。
+- 已分配的状态码不改含义、不复用；新增状态码属于小版本。
 
 ## 13. 平台适配器
 
@@ -810,15 +761,11 @@ ProviderService
 ### 13.1 定义
 
 ```
-enum AdapterError {                                     // 适配器方法的错误
-  NotFound,
-  PermissionDenied,
-  NotDownloaded,                                        // 云端文件未下载到本机
-  Unavailable,                                          // 暂时不可用（例如安全存储未解锁）
-  Io { detail: String },                                // 只用于日志，不透传到 ErrorInfo.detail
-  Unexpected { detail: String },
+record AdapterError {                                   // 适配器方法的错误
+  code: u32,                                            // status-codes.md：40400 不存在、40301 没有权限、50303 云端文件未下载到本机、
+                                                        // 50302 暂时不可用（例如安全存储未解锁）、50001 读写失败、50000 其他错误
 }
-// Rust 侧为 AdapterError 实现 From<UnexpectedUniFFICallbackError>：App 抛出未声明的错误时转成 Unexpected，不会导致崩溃
+// Rust 侧为 AdapterError 实现 From<UnexpectedUniFFICallbackError>：App 抛出未声明的错误时转成 code 50000，不会导致崩溃
 
 trait FileSource {
   fn name() -> String                                   // 文件名，含扩展名
@@ -869,7 +816,7 @@ enum BackgroundWork { Import, Embed }
 
 | 适配器 | iOS | Android |
 |---|---|---|
-| `FileSource` | `UIDocumentPickerViewController`（`asCopy: false`）返回的安全作用域 URL。第一次 `read` 时调用 `startAccessingSecurityScopedResource()`，并用 `NSFileCoordinator` 协调读取，这会触发 iCloud 文件的下载；下载失败返回 `NotDownloaded`。`finish()` 时停止访问 | `ACTION_OPEN_DOCUMENT` 返回的 content URI。第一次 `read` 时用 `ContentResolver.openInputStream` 打开，顺序读取（部分 provider 返回的是管道，不能定位，所以只用顺序读）；`size()` 取 `OpenableColumns.SIZE`，可能为空 |
+| `FileSource` | `UIDocumentPickerViewController`（`asCopy: false`）返回的安全作用域 URL。第一次 `read` 时调用 `startAccessingSecurityScopedResource()`，并用 `NSFileCoordinator` 协调读取，这会触发 iCloud 文件的下载；下载失败返回 50303。`finish()` 时停止访问 | `ACTION_OPEN_DOCUMENT` 返回的 content URI。第一次 `read` 时用 `ContentResolver.openInputStream` 打开，顺序读取（部分 provider 返回的是管道，不能定位，所以只用顺序读）；`size()` 取 `OpenableColumns.SIZE`，可能为空 |
 | `FolderSource` | 选择文件夹得到安全作用域 URL，用 `FileManager.enumerator` 递归枚举，未下载的 iCloud 占位文件（`.名称.pdf.icloud`）按 `名称.pdf` 列出；子文件的访问依赖文件夹的安全作用域，所以文件夹最后 `finish()` | `ACTION_OPEN_DOCUMENT_TREE` 返回的树 URI，用 `DocumentsContract.buildChildDocumentsUriUsingTree` 递归查询，按扩展名或 MIME 类型 `application/pdf` 筛选 |
 | 持久令牌 | `persistent_token` 返回 URL 的 `bookmarkData()`（Base64）；`resolve_*` 用 `URL(resolvingBookmarkData:bookmarkDataIsStale:)` 还原，失效时返回 `PermissionDenied` | 调用 `takePersistableUriPermission` 后返回 URI 字符串；`release` 时调用 `releasePersistableUriPermission`，避免占满系统对持久授权数量的上限。选文件夹时只持久化树 URI |
 | `SecretStore` | Keychain，`kSecClassGenericPassword`，可访问性 `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`，不同步到 iCloud；设备重启后首次解锁前返回 `Unavailable` | Android Keystore 生成的 AES-GCM 密钥加密后存入 App 私有存储；密文文件和 `data_dir` 都在备份规则（`dataExtractionRules`）中排除，因为 Keystore 的密钥不会随备份恢复；解密失败时当作没有这个键 |
@@ -914,7 +861,7 @@ record FakeOptions {
 |---|---|
 | `default` | 3 个分组、20 个文档、2 个向量库（其中 1 个正在向量化）、5 条历史记录、2 个已配置的厂商 |
 | `empty` | 首次安装：没有文档、没有厂商、模型未下载 |
-| `errors` | 每个错误码都有一个触发方式，在场景说明中列出 |
+| `errors` | 每个失败状态码（4xxxx、5xxxx）都有一个触发方式，在场景说明中列出 |
 | `large` | 2000 个文档、20 个向量库、500 条历史记录，用于测试分页和列表性能 |
 
 **示例 PDF**：夹具附带几份示例 PDF 及其片段坐标，覆盖普通页面、旋转 90 度的页面、裁剪框原点不为 0 的页面，以及跨多行的片段。
@@ -1032,6 +979,7 @@ trait Downloader: Send + Sync {    // 模型下载，由 llm 实现
 3. 新增 `ChatClient`，并相应新增 `llm` crate 实现它：两种 API 格式的请求组装、SSE 解析和错误映射是一块边界清楚、容易单独测试的逻辑，和 `pdf`、`embed`、`index` 一样只通过 `ports` 被 `domain` 调用；`domain` 的对话测试可以用 Fake 的 `ChatClient`，不需要启动 HTTP 服务。
 4. 缺口提案：`IndexStore` 增加 `document_chunks`，`IndexHit` 增加 `matches` 并定义关键词检索规则；删除 `ChatEvent::Usage`；写明 `ChatClient`、`Embedder`、`put_chunks` 的语义和 `NotPdf` 的分工；词法规则并入 `format_version`；新增 `Downloader` 和 `PortError::ModelDownloadFailed`。都是内部接口，不影响绑定和版本号。
 5. 写明 pdfium 自动生成字符的处理规则（见 `PageText` 的注释）。只改 `ports` 的注释，不影响绑定和版本号。
+7. `PortError` 不带描述文字：每个变体对应 [status-codes.md](status-codes.md) 的一个状态码（`fn code(&self) -> u32`），`Display` 只输出状态码（例如 `E50201`）；`domain` 把它映射为对外的 `Status` 时只做一次（2026-12-07，[提案](proposals/2026-12-07-numeric-status-codes.md)）。
 6. `EmbeddingProfile` 增加 `preprocessing_version`；写明 `embed` 的正文预处理、`EmbedderFactory::load` 的版本校验，以及 `put_vectors` 的原子替换和 `vector_profiles` 只列完整集的语义。都是内部接口，不影响绑定和版本号。
 
 导入时用户文件的顺序读取不经过 `ByteSource`：`api` 把 `FileSource` 的顺序读取直接交给 `domain` 的复制流程，复制完成后才用 `ByteSource` 随机读取 `data_dir` 里的副本。

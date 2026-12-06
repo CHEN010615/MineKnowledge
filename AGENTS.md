@@ -8,7 +8,8 @@
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | 仓库划分、crate 黑盒规则、版本与发布、智能体分工（§10） |
 | [docs/v1-scope.md](docs/v1-scope.md) | 第一版功能与规则 |
-| [docs/api-v0.md](docs/api-v0.md) | 已冻结的对外接口与 `ports` 内部接口、错误码 |
+| [docs/api-v0.md](docs/api-v0.md) | 已冻结的对外接口与 `ports` 内部接口 |
+| [docs/status-codes.md](docs/status-codes.md) | 错误和各类执行状态的数字状态码表 |
 
 ## 1. 归属
 
@@ -34,7 +35,7 @@
 
 ### 2.2 接口变更
 
-1. 需要接口里还没有的信息（新字段、新用例、新错误码）时，在本仓库 `docs/proposals/` 提交提案，写明动机、新旧签名、属于小版本还是大版本（architecture.md §7.2）、对各 App 的影响。
+1. 需要接口里还没有的信息（新字段、新用例、新状态码）时，在本仓库 `docs/proposals/` 提交提案，写明动机、新旧签名、属于小版本还是大版本（architecture.md §7.2）、对各 App 的影响。
 2. 提案评审通过后，按顺序改：夹具和 Fake → 一致性测试 → 真实实现 → 发布 core → App 升级。
 3. 评审通过前，任何一方都不在代码里预先实现提案内容，也不写“等接口有了再启用”的分支。
 
@@ -73,7 +74,7 @@
 
 ### 3.1 只在边界捕获错误
 
-“边界”指数据从程序外部进入、或者调用会因为外部原因失败的地方。只有这些地方可以捕获错误，并且要把错误映射成 api-v0.md §12 的错误码，不能吞掉：
+“边界”指数据从程序外部进入、或者调用会因为外部原因失败的地方。只有这些地方可以捕获错误，并且要把错误映射成 [状态码](docs/status-codes.md)，不能吞掉：
 
 | 边界 | 本项目里的位置 |
 |---|---|
@@ -165,10 +166,10 @@ impl TryFrom<i32> for PageLimit {
 
 | 约定 | 出处 |
 |---|---|
-| App 处理事件、错误码、状态枚举时必须有默认分支，遇到不认识的值时忽略或显示通用文案 | api-v0.md §1.8 |
+| App 处理事件时必须有默认分支，遇到不认识的事件忽略；遇到不认识的状态码按 `code / 100`、再按第一位大类显示通用文案 | api-v0.md §1.8、status-codes.md 第 1 节 |
 | 同步时相邻两个 core 版本之间的数据能直接使用或走兜底重建 | architecture.md §11（开启同步前） |
 | 模型按模型描述里的多个下载地址顺序尝试，下载后校验 SHA-256 | architecture.md §7.1 |
-| 按 `ErrorInfo.retryable` 决定是否重试 | api-v0.md §1.6、§12 |
+| 按 `Status.retryable` 决定是否重试 | api-v0.md §1.6、status-codes.md |
 
 这些例外按文档写的范围实现，不扩大。
 
@@ -196,7 +197,7 @@ impl TryFrom<i32> for PageLimit {
 - 数据库事务和约束。
 - 释放资源（文件句柄、流对象、临时文件），出错时也要释放。
 - 显式取消一路传到底（architecture.md §5.2）。
-- 敏感信息不进日志和 `ErrorInfo.detail`（api-v0.md §1.6）。
+- 敏感信息不进日志（日志只记录状态码和不敏感的标识，见 §3.7）。
 
 ### 3.6 新增防御分支前先自查
 
@@ -207,3 +208,14 @@ impl TryFrom<i32> for PageLimit {
 3. 有文档写明的接口约定或安全要求吗？
 
 评审时按这几个关键词检查改动：`catch`、`except`、`try?`、`runCatching`、`??`、`|| []`、`|| {}`、`unwrap_or`、`.get(`、`fallback`、`legacy`、`retry`、`continue`、`allSettled`。每一处都要能说出它处理的是哪一种真实失败。
+
+### 3.7 错误和状态只用数字状态码，代码里不写错误描述
+
+执行结果和状态统一用 [docs/status-codes.md](docs/status-codes.md) 的 5 位数字状态码传递（用户 2026-12-07 确认，[提案](docs/proposals/2026-12-07-numeric-status-codes.md)）。
+
+1. **对外传递的错误和状态**（core 的 `Status`、`CoreError`、事件，App 适配器的 `AdapterError`）只有状态码和 `retryable`，没有描述文字字段。
+2. **内部错误类型**可以用枚举，但每个变体对应一个状态码；`Display` 只输出状态码（例如 `E50201`）。不写 `#[error("描述")]`，构造错误时不传描述字符串，不把第三方库的错误信息转成字符串保存或传递。
+3. **日志**只记录状态码和不敏感的标识（任务 ID、文档 ID），不记录描述文字。
+4. **文案只在 App 里**，按状态码集中管理。
+5. **不在范围内**：测试代码和一致性套件的断言信息；构建脚本（`build.rs`、`scripts/`）的报错；程序错误的断言（§3.1 第 1 条的 `expect("具体原因")`、`precondition`、`check`），这些只在测试失败或程序崩溃时出现，用来定位问题。
+6. 评审时按这几个关键词检查改动：`#[error(`、`detail`、`message`、`description`、`to_string()`、`format!(`、`.error("`。出现在错误或状态的构造里时，改成状态码。

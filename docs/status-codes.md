@@ -1,6 +1,6 @@
 # MineKnowledge 状态码表（草案）
 
-- 状态：**草案**，随提案 [2026-12-07-numeric-status-codes](proposals/2026-12-07-numeric-status-codes.md) 评审；通过后取代 api-v0 §12 的错误码表
+- 状态：**已批准**（用户 2026-12-07 确认，[提案](proposals/2026-12-07-numeric-status-codes.md)）；取代原 api-v0 §12 的错误码表
 - 适用范围：core 对外传递的所有执行结果和状态（方法的错误、任务状态、导入结果、对话轮次、下载状态、向量库状态、测试连接），以及 App 平台适配器返回给 core 的错误
 
 ## 1. 编码规则
