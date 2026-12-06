@@ -947,6 +947,8 @@ trait PdfDocument: Send {
     fn extract_page(&self, page: u32, cancel: &CancelToken) -> Result<PageText>;
 }
 struct PageText { text: String, chars: Vec<CharBox> }             // 每个字符的偏移和完整字形框（loose box，用户空间，§6.3）
+// pdfium 自动生成的字符（没有对应字形）：生成的空格保留；生成的 CRLF 和单独的 CR 统一为一个 LF。
+// 它们照常占一个字符偏移，loose_box 是全零矩形，domain 合并高亮框时跳过。改这条规则要提升 extractor_version。
 // 需要用户密码返回 PdfEncrypted；pdfium 打不开的其他情况一律返回 PdfCorrupted；read_at 的 I/O 错误原样返回 Io。
 // 不是 PDF 的文件：domain 在 open 之前检查开头的 %PDF- 标记并返回 NotPdf，pdf 不做这个检查。
 // 没有文字层由 domain 按“全部页面文字为空”判定
@@ -1014,12 +1016,13 @@ trait Downloader: Send + Sync {    // 模型下载，由 llm 实现
 | 没有可检索的词 | 返回空列表，不是错误 |
 | `matches` | 换算回原文的位置（归一化可能改变长度）；重叠或相邻的范围合并 |
 
-与 architecture.md §4.3 的草案相比，本节做了以下调整：前三处是冻结时设计方的判断，第 4 条来自 [ports 缺口提案](proposals/2026-12-02-ports-gaps.md)（2026-12-02 批准）。
+与 architecture.md §4.3 的草案相比，本节做了以下调整：前三处是冻结时设计方的判断，第 4 条来自 [ports 缺口提案](proposals/2026-12-02-ports-gaps.md)（2026-12-02 批准），第 5 条来自 B3a 的实现评审（用户 2026-12-06 确认）。
 
 1. `IndexStore` 的向量操作带上 `EmbeddingProfile`，支持模型切换期间新旧两份向量并存（architecture.md §6.4 第 4 条）。
 2. 新增 `EmbedderFactory`：按模型描述加载 `Embedder`，切换期间可以同时存在两个实例。
 3. 新增 `ChatClient`，并相应新增 `llm` crate 实现它：两种 API 格式的请求组装、SSE 解析和错误映射是一块边界清楚、容易单独测试的逻辑，和 `pdf`、`embed`、`index` 一样只通过 `ports` 被 `domain` 调用；`domain` 的对话测试可以用 Fake 的 `ChatClient`，不需要启动 HTTP 服务。
 4. 缺口提案：`IndexStore` 增加 `document_chunks`，`IndexHit` 增加 `matches` 并定义关键词检索规则；删除 `ChatEvent::Usage`；写明 `ChatClient`、`Embedder`、`put_chunks` 的语义和 `NotPdf` 的分工；词法规则并入 `format_version`；新增 `Downloader` 和 `PortError::ModelDownloadFailed`。都是内部接口，不影响绑定和版本号。
+5. 写明 pdfium 自动生成字符的处理规则（见 `PageText` 的注释）。只改 `ports` 的注释，不影响绑定和版本号。
 
 导入时用户文件的顺序读取不经过 `ByteSource`：`api` 把 `FileSource` 的顺序读取直接交给 `domain` 的复制流程，复制完成后才用 `ByteSource` 随机读取 `data_dir` 里的副本。
 

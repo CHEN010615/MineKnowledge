@@ -13,7 +13,7 @@
 
 ## 1. 开工前要确认的事
 
-> **第 1 项已确认（用户 2026-12-06）**：上游 pdfium-binaries 只发布动态库，改为用固定的 Chromium 源码（`chromium/8193`）和上游打包脚本自建静态库；每个版本只构建一次，归档和 SHA-256 发布在 `mk-core` 的 Release 附件（architecture.md §6）。第 3 项（生成字符的规则）仍待确认。
+> **第 1 项已确认（用户 2026-12-06）**：上游 pdfium-binaries 只发布动态库，改为用固定的 Chromium 源码（`chromium/8193`）和上游打包脚本自建静态库；每个版本只构建一次，归档和 SHA-256 发布在 `mk-core` 的 Release 附件（architecture.md §6）。第 3 项（生成字符的规则）也已确认（用户 2026-12-06）：生成的空格保留，生成的 CRLF 和单独的 CR 统一为一个 LF，照常占偏移，`loose_box` 为全零矩形，合并高亮框时跳过；规则写在 api-v0 §15 和 `ports` 的 `PageText` 注释里。
 
 1. **pdfium 预编译库的来源和版本**，提给编排者，由编排者转给用户确认：
    - 建议用 [bblanchon/pdfium-binaries](https://github.com/bblanchon/pdfium-binaries) 的某个固定 release（`chromium/<编号>`），所有平台同一个编号。
