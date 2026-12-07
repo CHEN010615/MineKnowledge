@@ -151,7 +151,7 @@ B4、B5 只依赖文档，可随时开始
   - `errors` 场景下每个失败状态码都有对应文案。
   - 页面模块不能引用 core 的具体实现（architecture.md §5.5 第 1 条），由构建期约束保证。
 
-#### B2 `mk-app-android` 骨架（M）
+#### B2 `mk-app-android` 骨架（M）——任务说明见 [tasks/B2-android-skeleton.md](tasks/B2-android-skeleton.md)（2026-12-07，以任务说明为准：只建 `fake` flavor，`real` flavor 等真实版 core 发布后再加）
 
 - **负责方**：Android 负责方，在 Windows 上开发
 - **依赖**：A6 发布的 `core-fake` AAR

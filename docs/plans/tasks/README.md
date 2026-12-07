@@ -37,7 +37,7 @@ git worktree remove --force /tmp/mk-main
 
 ## B3 真实 core 的共同约定
 
-B3a～B3f 各一份说明，下面几条对每一份都适用。交给智能体执行时的流程（阶段、停下来确认的点、交接）见 [B3-dispatch.md](B3-dispatch.md)。第一次验收后的修改要求见 [B3-review-2026-12-03.md](B3-review-2026-12-03.md)。后续任务（pdfium 归档发布、int8 量化验证、模型转换与托管）的转发说明见 [B3-followups-2026-12-06.md](B3-followups-2026-12-06.md)。iOS App 的任务说明见 [B1-ios-app.md](B1-ios-app.md)。
+B3a～B3f 各一份说明，下面几条对每一份都适用。交给智能体执行时的流程（阶段、停下来确认的点、交接）见 [B3-dispatch.md](B3-dispatch.md)。第一次验收后的修改要求见 [B3-review-2026-12-03.md](B3-review-2026-12-03.md)。后续任务（pdfium 归档发布、int8 量化验证、模型转换与托管）的转发说明见 [B3-followups-2026-12-06.md](B3-followups-2026-12-06.md)。iOS App 的任务说明见 [B1-ios-app.md](B1-ios-app.md)，Android 工程骨架的任务说明见 [B2-android-skeleton.md](B2-android-skeleton.md)。
 
 ### 开工条件
 
