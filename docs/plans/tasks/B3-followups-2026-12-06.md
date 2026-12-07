@@ -700,3 +700,58 @@ B5 在 #19 里发现：对固定的 E5 GGUF，输入 `"ạ́"`（`a` 后面跟�
 ### 给 iOS agent（B1）
 
 > `0.2.0-rc.1` 发布并经编排者验证后会通知你，再把对 core 的依赖从本地路径改成 tag `v0.2.0-rc.1`。仓库保持公开，注意不要提交签名团队 ID、证书、描述文件和令牌。其余见 `docs/plans/tasks/B1-ios-app.md`。
+
+---
+
+## 十五、2026-12-07：B3f 任务说明评审；各 agent 的下一步
+
+### 15.1 B3f 说明评审
+
+执行第 13 节的 agent 重写了 `B3f-api-root.md`。编排者评审后**保留大部分改动**，只做了几处修订：
+
+**保留的（更新得对）**：接口基线改为 0.2.0 数字状态码；`EmbeddingConfig { batch_size, catalog, factory, downloader, available_space }` 的装配方式与 M2a（#33）实际代码一致；两个模型的目录表（SHA-256、字节数、维度、`max_tokens`、前缀、池化、下载地址、`preprocessing_version`）与 B5 验收值逐项一致；PDFium 消费已发布归档；`llm::initialize_android_tls` 和“未初始化返回 52600”；共用 Tokio runtime；契约测试里指出真实 `domain` 要求目录里的下载地址是 HTTPS，所以测试要通过 `EmbeddingConfig.downloader` 注入固定的模型传输。
+
+**编排者修订的**：
+1. 删除 `ios-ui-full` 和“约定的自架 runner”：这在 mk-core 里不存在（没有这个工作流，仓库也不能用 self-hosted runner，B3e 的 `domain.yml` 已经因此返工过），是不属于本项目的内容。
+2. 恢复被删掉的“容易踩的坑”（新增 §3.7）：两个 product 导出相同的 C 符号、libc++ 的声明方式、**不要为了让契约测试通过在 `api` 里补 `domain` 的行为**、Fake 版的现有测试不能受影响。
+3. Android 的 JNI 入口：UniFFI 无法表达 JNI 的 `Context`，需要只在 Android 上存在的原生入口。这是接口变更，**要先在 `docs/proposals/` 提交提案**，评审前不实现。
+4. 新增 §3.6 **阶段 0：体积探针**。各原生库单独测量的 Android 增量加起来已经有 10 MB 以上（pdf 约 4.1、embed 约 5.1～5.5、index 约 1.35），还没算 `llm` 和 `domain`，离 20 MiB 的限制可能不远。现在就让 B3f 用 `real` 特性把所有原生库链接进 `libmkcore`、测量体积，不改任何导出，不等全部接线完成。
+
+### 15.2 状态
+
+| PR | 内容 | 状态 |
+|---|---|---|
+| #34 | B3e M2b（模型切换） | 已转正式，CI 通过，**等编排者验收** |
+| #35 | B3a 用已发布的 PDFium 归档 | 已转正式，CI 通过，**等编排者验收** |
+
+远端已合并的旧分支已清理，只剩 `feat/b3a-pdfium-archives-consume`、`feat/b3e-m2b` 和 `main`。`mk-app-ios` 仓库已有推送（默认分支 `main`），iOS agent 已开始。
+
+### 15.3 下一步指令
+
+**给负责 B3f 的 agent**
+
+> 编排者评审了你对 `B3f-api-root.md` 的重写，大部分保留，有四处修订（见本文 15.1，请重读 `docs/plans/tasks/B3f-api-root.md`）。接着：
+> 1. **现在就开始阶段 0（§3.6）**：新分支 `feat/b3f-size-probe`。加 `real` 特性（`default` 仍是 `fake`，两者互斥并用 `compile_error!` 拦截），把五个原生 crate 链接进 `libmkcore`，不改导出，绑定逐字节不变；测量 iOS 两个切片的链接增量和 Android 两个 ABI 的 `libmkcore.so`，记录每个原生库的占用；结果写进 PR 描述。超过或接近 20 MiB 时先报告，不要裁功能。
+> 2. **同时写 Android 原生入口的提案**（§3.1 第 6 项）：形状、App 启动时的调用方式、没有初始化时的行为、对 B2 的影响，放到 `docs/proposals/`。
+> 3. 其余装配（§3.1～§3.5）要等 B3e 的 M2b、M2c、M3 全部合并后再开始，现在不要写。
+> 4. 不自己合并；PR 经编排者验收后才合并。
+
+**给 B3e**
+
+> #34（M2b）等编排者验收，验收通过前不要合并，也不要开始 M2c。M2b 合并后：M2c（检索和历史）→ M3（厂商、对话、历史），都按 M2 方案和 api-v0 的数字状态码写。M3 的内置厂商名单、系统提示、引用格式等要先提方案，由用户拍板（`B3e-domain.md` §1）；**M2c 开始时就可以先准备 M3 的方案**，让它们并行。
+
+**给 B3a**
+
+> #35 等编排者验收，验收通过前不要合并。合并后 B3a 没有待办。
+
+**给合并 agent**
+
+> 只合并编排者明确标为“验收通过”的 PR：目前 #34、#35 都还没有。收到通知再合并，合并后删除分支。
+
+**给 iOS agent（B1）**
+
+> 继续。依赖 core 用 tag `0.2.0-rc.1`（见 `B1-ios-app.md` §1.1，已验证的接入方式）。仓库公开，不要提交签名团队 ID、证书、描述文件和令牌；先回答 §1 的两项。第一个 PR 开出来后编排者验收。
+
+### 15.4 编排者的待办
+
+验收 #34 和 #35；评审 B3f 的体积探针结果和 Android 入口提案；M3 方案。
