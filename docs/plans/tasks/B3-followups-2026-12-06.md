@@ -675,3 +675,28 @@ B5 在 #19 里发现：对固定的 E5 GGUF，输入 `"ạ́"`（`a` 后面跟�
 
 - B3f 的任务说明（`B3f-api-root.md`）写于数字状态码、`EmbeddingConfig`、`preprocessing_version`、自建 pdfium 归档、`llm` 的 Android 初始化入口之前，要重写；在 M2b、M2c 完成前更新即可。
 - M2b 开放后评审。
+
+---
+
+## 十四、2026-12-07：用户确认发布 `0.2.0-rc.1`；`mk-app-ios` 暂不改成私有
+
+用户已确认：发布 `0.2.0-rc.1`（Fake 版）；`mk-app-ios` 仓库暂时保持公开（不提交签名团队 ID、证书、描述文件和任何令牌，见 B1 任务说明和 AGENTS.md §2.6）。
+
+编排者已预检：在 `main`（`95cced0`，版本 `0.2.0`）上运行 `scripts/check-release-version.sh 0.2.0-rc.1`，通过；仓库现有 tag 只有 `v0.1.0-rc.1`。
+
+### 给合并 agent：发布 `0.2.0-rc.1`
+
+> 用户已确认发布。`main` 的 `95cced0`（或之后只增加文档的提交）已通过全部检查。请：
+> 1. 先确认 `main` 的 CI 通过，且 `main` 上 `Cargo.toml` 的版本是 `0.2.0`。
+> 2. 在 GitHub Actions 手动触发 `release` 工作流，`version` 填 `0.2.0-rc.1`。**只触发一次**；失败时先告诉编排者原因，不要重复触发（工作流会打 tag，已发布的版本不能覆盖，见 architecture.md §7.1）。
+> 3. 工作流跑完后核对并回报：
+>    - 创建了 tag `v0.2.0-rc.1` 和预发布 Release，附件包括 `MKCoreFake.xcframework.zip` 和它的 `.sha256`、调试符号、体积表、Android AAR；
+>    - `Package.swift` 里的校验和与附件的 SHA-256 一致；
+>    - Maven `com.mineknowledge:core-fake:0.2.0-rc.1` 已发布；
+>    - 体积表里每一项都在限制内（Fake 版 8 MiB 检查）；
+>    - 工作流里 iOS 和 Android 的验收任务（模拟器）都通过。
+> 4. 把结果和各任务的运行链接告诉编排者；编排者再在 Mac 上按 tag 依赖 `MKCoreFake` 做一次验证，通过后通知 iOS agent 把依赖从本地路径改为 `v0.2.0-rc.1`。
+
+### 给 iOS agent（B1）
+
+> `0.2.0-rc.1` 发布并经编排者验证后会通知你，再把对 core 的依赖从本地路径改成 tag `v0.2.0-rc.1`。仓库保持公开，注意不要提交签名团队 ID、证书、描述文件和令牌。其余见 `docs/plans/tasks/B1-ios-app.md`。
