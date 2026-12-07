@@ -23,6 +23,21 @@
 1. **签名**：开发用的 Apple 开发者团队 ID 由用户提供，只放在本机的 Xcode 配置里，不提交（或用 `xcconfig` 加 `.gitignore`）。
 2. **`data_dir` 的位置和 iCloud 备份**：建议 `data_dir` 用 Application Support 下的一个目录，`cache_dir` 用 Caches 下的目录（api-v0 §2）。默认模型约 0.6 GB，进 iCloud 备份会占用户的空间；但 `data_dir` 里还有不能重建的元数据。提出做法（例如整个 `data_dir` 排除备份，或只排除模型文件——后者要 core 公开模型文件的位置，是接口变更），交给编排者，由用户决定。决定前先不设置排除。
 
+## 1.1 已验证的接入方式（`0.2.0-rc.1`，编排者 2026-12-07 在 Xcode 27.1、iOS 27.1 模拟器上验证）
+
+```swift
+// Package.swift（依赖 core 的 Fake 版）
+platforms: [.iOS("27.0")],
+dependencies: [.package(url: "https://github.com/CHEN010615/mk-core", exact: "0.2.0-rc.1")],
+// target 依赖：.product(name: "MKCoreFake", package: "mk-core")
+```
+
+- 代码里 `import MKCore`（两个 product 共用同一个 Swift 模块名）。
+- `openCore(config:secretStore:backgroundScheduler:sourceResolver:)` 是 async throws；`core.documents()`、`core.libraries()`、`core.jobs()`、`core.groups()`、`core.history()`、`core.chats()`、`core.providers()`、`core.embeddingModels()` 取各服务。
+- 适配器的错误：`throw AdapterError.Failure(code: 40400)`；core 的错误：`catch CoreError.Failure(let status)`，`status.code` 和 `status.retryable`。
+- `default` 场景下实测：`coreVersion()` 为 `0.2.0`；20 个文档里第一页取 10 个；第一个文档的向量化状态码是 10100（排队中）；两个向量库的状态码分别是 10200（向量化中）和 20000（就绪）；对不存在的文档 ID 抛出 40400，`retryable` 为 false。
+- 状态记录不是 Swift 枚举（见 §5），按 `status.code` 判断。
+
 ## 2. 结构约定
 
 1. **工程**：Xcode 工程加本地 Swift Package。最少分三层：
