@@ -134,6 +134,8 @@ B4、B5 只依赖文档，可随时开始
 
 #### B1 `mk-app-ios`（L，拆成 B1a、B1b）——任务说明见 [tasks/B1-ios-app.md](tasks/B1-ios-app.md)（2026-12-07，以任务说明为准）
 
+> 2026-12-08：B1a、B1b 已实现，PR #2（`feat/b1b-pages`，已包含 B1a）验收通过，合并前还要做 3 项修改（重试入口、提交规范和交接文件、稳定一个 UI 测试），评估见 `mk-app-ios` 仓库的 `docs/handoff/B1b-acceptance-review.md` 的“编排者评估结论”。iCloud 备份范围待用户决定。
+
 - **负责方**：iOS 负责方，在 Mac 上开发
 - **依赖**：A6 发布的 `MKCoreFake`。A6 完成前，可以按 architecture.md §7.3 用本地路径覆盖依赖先开工
 - **可改**：只能改 `mk-app-ios` 仓库

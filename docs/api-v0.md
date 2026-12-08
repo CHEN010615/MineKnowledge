@@ -90,7 +90,7 @@ enum DataChange {
 ```
 record Status {
   code: u32,             // 状态码，见 status-codes.md；App 按它决定文案
-  retryable: bool,       // 原样重试是否可能成功；只有 4xxxx、5xxxx 可能为 true
+  retryable: bool,       // 出错后是否显示通用的“重试”按钮；只有 4xxxx、5xxxx 可能为 true；用户取消（49900）为 false，重新开始用 retry_last / retry_failed（status-codes.md 第 1 节第 3 条）
 }
 
 enum CoreError {         // 所有方法抛出的错误
