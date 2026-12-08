@@ -21,7 +21,7 @@
 ## 1. 开工前要确认的事
 
 1. **签名**：开发用的 Apple 开发者团队 ID 由用户提供，只放在本机的 Xcode 配置里，不提交（或用 `xcconfig` 加 `.gitignore`）。
-2. **`data_dir` 的位置和 iCloud 备份**：建议 `data_dir` 用 Application Support 下的一个目录，`cache_dir` 用 Caches 下的目录（api-v0 §2）。默认模型约 0.6 GB，进 iCloud 备份会占用户的空间；但 `data_dir` 里还有不能重建的元数据。提出做法（例如整个 `data_dir` 排除备份，或只排除模型文件——后者要 core 公开模型文件的位置，是接口变更），交给编排者，由用户决定。决定前先不设置排除。
+2. **`data_dir` 的位置和 iCloud 备份（用户 2026-12-08 已决定）**：`data_dir` 用 Application Support 下的 `MineKnowledge`，`cache_dir` 用 Caches 下的 `MineKnowledge`（api-v0 §2）；整个 `data_dir` 设置排除 iCloud 备份（api-v0 §2）。换机或恢复备份后要重新导入 PDF，对话和检索历史丢失，第一版自用和 TestFlight 可接受。
 
 ## 1.1 已验证的接入方式（`0.2.0-rc.1`，编排者 2026-12-07 在 Xcode 27.1、iOS 27.1 模拟器上验证）
 
