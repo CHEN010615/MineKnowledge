@@ -776,3 +776,44 @@ B5 在 #19 里发现：对固定的 E5 GGUF，输入 `"ạ́"`（`a` 后面跟�
 ### 给 B3a
 
 > #35 验收通过，合并后 B3a 没有待办。
+
+---
+
+## 十七、2026-12-09：Fake 的“取消向量化”与契约不一致；B1b 第二轮验收
+
+### 17.1 问题
+
+iOS 的 B1b 发现（记录在 `mk-app-ios/docs/handoff/B1b-core-embedding-cancellation.md`）：对 Fake `0.2.0-rc.1`，用 `cancel_job` 取消只含一个成员的向量库的向量化任务（排队中取消、运行中取消两种时机），读到的是成员 10000（未向量化）、库 20000（就绪），`retry_failed` 返回的 `embed_job` 是空。
+
+契约（api-v0 §5.2，2026-12-07 补充）：取消后未完成的成员记为失败，状态码 49900（`retryable` 为 false），库状态是 20600，`retry_failed` 把它们重新排队并返回新的向量化任务。
+
+**真实的 `domain` 按契约做了**（`crates/domain/tests/m2a.rs` 里取消向量化任务后，文档状态是 49900，再次 `retry_failed` 创建新任务）。**Fake 没有**：`crates/api/src/services/jobs.rs` 的 `cancel_job` 在 `JobKind::Embed` 分支把排队的文档重置为 `NOT_STARTED`，任务结果的 `failed_docs` 为空。这段 Fake 的代码写在契约补充之前，没有契约用例覆盖。Fake 要和真实版行为一致（api-v0 §14.2、architecture.md §5.5），所以要修 Fake。
+
+编排者结论：**不是 App 的问题，也不改接口和状态码表**，iOS 的入口条件（库为 20600 时显示“重试失败任务”）是对的。
+
+### 17.2 给 `api`（Fake）的负责方
+
+分支 `fix/fake-embed-cancel`：
+
+> iOS 发现 Fake 取消向量化任务的行为和 api-v0 §5.2 不一致（见本文 17.1）。请修正，并补契约用例：
+> 1. **`crates/api/src/services/jobs.rs` 的 `cancel_job`，`JobKind::Embed` 分支**：取消时，队列里和正在处理但还没完成的文档，向量化状态记为 49900（`retryable` 为 false），不再重置为 10000；已经完成的文档保持 20000。任务自己的状态是 49900。任务结果 `JobResult::Embed { failed_docs }` 的取值，**对照真实 `domain` 的行为**（`crates/domain/src/jobs.rs` 里 `failed_docs` 的构造和 `crates/domain/tests/m2a.rs` 的取消用例）保持一致，不要自己另定。
+> 2. **库状态**：没有进行中的工作、至少一个成员的向量化状态是失败（含 49900）时，库状态是 20600，`failed_docs` 为失败成员数（api-v0 §5.1）。
+> 3. **`retry_failed`**：把失败的成员（含 49900）重新排队，返回新的 `embed_job`（需要下载模型时同时返回下载任务）；新任务在前台正常完成后，成员和库都是 20000；没有失败成员时两个任务 ID 都是空（api-v0 §5.2）。
+> 4. **契约用例**（`crates/api/contract/cases/`，Rust 和 Kotlin 两个执行器都要跑）：新增两个场景，对应 iOS 记录里的两条路径：（A）后台时建库，排队中取消；（B）前台运行中收到 10200 后取消，读到任务流结束再取值。两个场景的断言都是：原任务终态 49900；成员 49900 且 `retryable` 为 false；库 20600 且 `failed_docs == 1`；`retry_failed` 返回新的 `embed_job`；新任务完成后成员和库都是 20000。
+> 5. 取消**下载任务**和**切换模型任务**的 Fake 行为，同样对照真实 `domain` 检查一遍（依赖这个下载的向量化任务以 50201 结束；取消切换只清目标向量），不一致的一并修，并写进 PR 描述。
+> 6. 验证：`cargo test -p mk-api`、`scripts/run-contract-rust.sh`、`scripts/run-contract-kotlin.sh`、整仓 fmt/clippy/测试、`scripts/check-bindings.sh`（绑定不能变）、`scripts/check-bindings-version.sh origin/main`（绑定没变，通过）。不改 `ports`、`domain`。
+> 7. 这是行为修正，不改接口，不需要提案；发布 `0.2.0-rc.2` 要用户确认（17.4）。
+
+### 17.3 B1b（PR #2）第二轮验收：通过
+
+`mk-app-ios` 的 PR #2（`feat/b1b-pages`，提交 `888aa7c`）：评审里要求的四项（提交规范和交接文件、两处重试入口、不稳定的 UI 测试、iCloud 备份排除）都已完成。我完整复跑：56 项通过，0 失败，0 警告；页面边界检查通过。详见 `mk-app-ios/docs/handoff/B1b-acceptance-review.md` 的 E.5。**可以合并，合并后关闭 PR #1。**
+
+### 17.4 下一步
+
+| 对象 | 指令 |
+|---|---|
+| 合并 agent（`mk-app-ios`） | 合并 PR #2，关闭 PR #1，删除已合并的分支；不要发布任何东西 |
+| `api`（Fake）负责方 | 17.2 |
+| 合并 agent（`mk-core`） | 17.2 的 PR 验收后再合并；合并后，**等用户确认**再触发 `release` 发布 `0.2.0-rc.2`（Fake 版，行为修正，绑定不变） |
+| iOS agent | PR #2 合并后：等 `0.2.0-rc.2` 发布，另开小 PR 升级依赖 tag，并把 iOS 记录里的两条取消路径做成端到端 UI 测试 |
+| 用户 | 确认发布 `0.2.0-rc.2`（等 17.2 的修复合并后） |
