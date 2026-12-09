@@ -817,3 +817,25 @@ iOS 的 B1b 发现（记录在 `mk-app-ios/docs/handoff/B1b-core-embedding-cance
 | 合并 agent（`mk-core`） | 17.2 的 PR 验收后再合并；合并后，**等用户确认**再触发 `release` 发布 `0.2.0-rc.2`（Fake 版，行为修正，绑定不变） |
 | iOS agent | PR #2 合并后：等 `0.2.0-rc.2` 发布，另开小 PR 升级依赖 tag，并把 iOS 记录里的两条取消路径做成端到端 UI 测试 |
 | 用户 | 确认发布 `0.2.0-rc.2`（等 17.2 的修复合并后） |
+
+---
+
+## 十八、2026-12-09：PR #36（A9，Fake 取消向量化）验收通过
+
+**结论：通过，可以合并。** 编排者核对：
+
+- 代码：`cancel_job` 里手写的取消逻辑改为复用 `state.rs` 的 `fail_model_job`（传入 49900），Embed 分支把未完成的成员记为 49900、任务结果的 `failed_docs` 取这些成员（排序后输出，结果稳定）；`persist.rs` 允许恢复快照里新出现的成员状态 49900；绑定没有变化。
+- 本机复跑：`mk-api` 55 项、整仓 168 项（排除 `mk-pdf`、`mk-embed`）通过；fmt、rustfmt、clippy `-D warnings` 通过；Rust 契约 38 项通过；`check-bindings.sh` 通过，`check-bindings-version.sh` 显示绑定没有变化；依赖图通过；CI 14 项通过。Kotlin 契约因本机没有 Java，由 CI 验证。
+- **反例验证**：把 `jobs.rs`、`state.rs`、`persist.rs` 换回 `main` 上的旧代码，新增的两条契约用例（`cancel-queued-embedding-and-retry`、`cancel-running-embedding-and-retry`）失败，复现的现象和 iOS 报告的完全一致（成员 10000，库 20000，没有失败成员），所以这两条用例确实能发现这个缺陷。
+- 契约用例和 A9 说明的两个场景、四条断言一致：原任务终态 49900；成员 49900 且 `retryable` 为 false；库 20600 且 `failed_docs == 1`；`retry_failed` 返回新任务；新任务完成后成员和库 20000。
+- 7 项新回归测试覆盖：排队中取消且幂等、运行中取消、已完成的成员保持 20000、`errors` 场景锁存、重新打开持久化的 Fake、取消下载任务时依赖它的向量化任务以 50201 结束、取消目标模型下载时只让依赖它的切换失败。
+- 顺带修正了一个原有缺陷：旧实现取消任何下载任务时，会误终止**所有**未结束的向量化任务；现在只影响真正依赖这个下载的任务（和真实 `domain` 一致）。
+- 保留的差别（PR 描述已写明）：真实 `domain` 的任务会累计该任务里已经失败的文档，Fake 的模拟失败直接结束整个任务。可以接受。
+
+### 下一步
+
+| 对象 | 指令 |
+|---|---|
+| `mk-core` 合并 agent | 合并 #36；同时 #34（B3e M2b）和 #35（B3a 消费 PDFium 归档）都已验收通过，目前**还没有合并**，一并合并；三者互不依赖（`crates/domain`、`crates/pdf` 和 `pdf.yml`、`crates/api`）。每个合并前确认 CI 通过，合并后删分支，回报提交 SHA |
+| 用户 | #36 合并后，**确认发布 `0.2.0-rc.2`**（Fake 版，只是行为修正，绑定不变），由合并 agent 触发 `release`，版本填 `0.2.0-rc.2`，只触发一次 |
+| iOS agent | `0.2.0-rc.2` 发布后：升级依赖 tag，把取消的两条路径做成端到端 UI 测试（通过条件见 A9 第 2 节） |
