@@ -793,7 +793,7 @@ iOS 的 B1b 发现（记录在 `mk-app-ios/docs/handoff/B1b-core-embedding-cance
 
 ### 17.2 给 `api`（Fake）的负责方
 
-分支 `fix/fake-embed-cancel`：
+**完整的任务说明已经写成独立文档 [A9-fake-embed-cancel.md](A9-fake-embed-cancel.md)，让负责的 agent 读那份文件执行；下面是摘要。** 分支 `fix/fake-embed-cancel`：
 
 > iOS 发现 Fake 取消向量化任务的行为和 api-v0 §5.2 不一致（见本文 17.1）。请修正，并补契约用例：
 > 1. **`crates/api/src/services/jobs.rs` 的 `cancel_job`，`JobKind::Embed` 分支**：取消时，队列里和正在处理但还没完成的文档，向量化状态记为 49900（`retryable` 为 false），不再重置为 10000；已经完成的文档保持 20000。任务自己的状态是 49900。任务结果 `JobResult::Embed { failed_docs }` 的取值，**对照真实 `domain` 的行为**（`crates/domain/src/jobs.rs` 里 `failed_docs` 的构造和 `crates/domain/tests/m2a.rs` 的取消用例）保持一致，不要自己另定。
