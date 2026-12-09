@@ -839,3 +839,25 @@ iOS 的 B1b 发现（记录在 `mk-app-ios/docs/handoff/B1b-core-embedding-cance
 | `mk-core` 合并 agent | 合并 #36；同时 #34（B3e M2b）和 #35（B3a 消费 PDFium 归档）都已验收通过，目前**还没有合并**，一并合并；三者互不依赖（`crates/domain`、`crates/pdf` 和 `pdf.yml`、`crates/api`）。每个合并前确认 CI 通过，合并后删分支，回报提交 SHA |
 | 用户 | #36 合并后，**确认发布 `0.2.0-rc.2`**（Fake 版，只是行为修正，绑定不变），由合并 agent 触发 `release`，版本填 `0.2.0-rc.2`，只触发一次 |
 | iOS agent | `0.2.0-rc.2` 发布后：升级依赖 tag，把取消的两条路径做成端到端 UI 测试（通过条件见 A9 第 2 节） |
+
+---
+
+## 十九、2026-12-10：`0.2.0-rc.2` 验收通过
+
+**结论：`v0.2.0-rc.2` 验收通过，可以让 iOS 依赖。**
+
+- `main` 在 `aedd69d`：#34（B3e M2b）、#35（B3a 消费 PDFium 归档）、#36（A9）都已合并；`main` 上 ci、contract、domain、llm、ports 工作流通过。`mk-app-ios` 的 PR #2 已合并，PR #1 已关闭。
+- 发布工作流 `Release 0.2.0-rc.2`：preflight、android、ios、publish、verify-android 五个任务全部成功。tag 提交 `4e4b2a9`（`aedd69d` 之上只改了 `Package.swift`）；`Package.swift` 里的校验和 `39f2ea91…c831` 与我下载的 `MKCoreFake.xcframework.zip` 算出的 SHA-256 一致。
+- **在 iOS 27.1 模拟器上按 tag 依赖 `MKCoreFake` 实测**（临时 SwiftPM 工程，`exact: "0.2.0-rc.2"`）：`default` 场景里正在向量化的库“笔记库”（4/8 个文档已完成）：取消它的向量化任务后，库状态 **20600**，`failedDocs` 为 **4**；4 个未完成成员都是 **49900**，`retryable` 全是 false；任务状态 **49900**；`retry_failed` 返回**新的** `embedJob`。与 A9 的契约一致，rc.1 的缺陷已修复。
+- 两处发布细节，不影响使用，但要你知道：
+  1. **`v0.2.0-rc.2` 在 GitHub 上不是“预发布”，并且是现在的 “Latest release”**。发布工作流对带 `-` 的版本号会加 `--prerelease`（rc.1 就是预发布），所以是创建之后被人改过。如果不是有意的，建议改回预发布（`gh release edit v0.2.0-rc.2 --prerelease --latest=false`）。我没有改，由你决定。
+  2. rc.2 的附件比 rc.1 少三个：`core-fake-…aar`、`android-sizes.md`、`ios-sizes.md`。发布工作流的附件清单本来就只有 6 个文件，AAR 通过 GitHub Packages（Maven）发布（`verify-android` 验证通过），体积表写在 Release 正文里；rc.1 多出来的三个应该是当时手工补的。
+
+### 下一步
+
+| 对象 | 指令 |
+|---|---|
+| iOS agent | 另开分支：把依赖升到 `0.2.0-rc.2`（工程和 `AppModules` 的 `Package.swift`、`Package.resolved`、README）；把 `B1b-core-embedding-cancellation.md` 里的两条取消路径做成端到端 UI 测试（排队中取消、运行中取消；通过条件：取消后成员 49900、库 20600 且 `failedDocs == 1`；点“重试失败任务”后返回新任务；新任务在前台完成后成员和库都是 20000）；`B1b-core-embedding-cancellation.md` 在测试合入后删除，或保留并写明已解决；PR 描述写实际运行的命令和结果，不自己合并 |
+| 用户 | 决定 rc.2 要不要改回预发布（上面第 1 点） |
+| B3e | M2c（检索和历史），同时准备 M3 的方案（见第十五节） |
+| B3f 的 agent | 阶段 0 体积探针和 Android 入口提案（见第十五节） |

@@ -10,7 +10,7 @@
 | 项目 | 状态 |
 |---|---|
 | 文档 | architecture.md、v1-scope.md、api-v0.md 已定稿，暂存未提交 |
-| `mk-core` 仓库 | 公开仓库 [CHEN010615/mk-core](https://github.com/CHEN010615/mk-core)，`main` 在 `95cced0`（2026-12-07，版本 0.2.0）：A 系列、B3a～B3d、B3e M1 和 M2a、B5、`ports` 的预处理版本和状态码、`api` 的数字状态码（0.2.0）都已合并，编排者复验通过；开放：B3e M2b（#34 草稿）。已发布的 Release：`pdfium-8193-1`（6 个静态归档）、`models-multilingual-e5-small-1`（E5 GGUF），匿名下载和 SHA-256 已核对；`0.2.0-rc.1`（Fake 版，2026-12-07）已发布，编排者在 iOS 27.1 模拟器上按 tag 依赖 `MKCoreFake` 验证通过 |
+| `mk-core` 仓库 | 公开仓库 [CHEN010615/mk-core](https://github.com/CHEN010615/mk-core)，`main` 在 `aedd69d`（2026-12-10，版本 0.2.0）：A 系列（含 A9 Fake 取消向量化修正）、B3a～B3d、B3e M1～M2b、B5、`ports`、`api` 的数字状态码都已合并并验收；B3e 剩 M2c、M3；B3f 剩体积探针之后的装配。Release：`v0.2.0-rc.2`（Fake 版，2026-12-09）已发布并验证，`pdfium-8193-1`、`models-multilingual-e5-small-1` 已发布 |
 | `crates/api` | api-v0 §2～§13 全部方法的 Fake 实现：入口集中校验（A2）；4 个场景、41 个错误码都能触发、`persist` 重启恢复、按完整字形框测量的 PDF 坐标夹具（A3）；38 项测试 |
 | 发布 | `v0.1.0-rc.1` 已发布：SwiftPM product `MKCoreFake`、Maven `com.mineknowledge:core-fake`，编排者在 iOS 模拟器上按 tag 依赖验证通过，Android 由 CI 在模拟器上验证通过。正式 `0.1.0` 待用户确认 |
 | 接口改动 | `FolderSource.open` 改名为 `open_file`（UniFFI 0.33 的 Swift 头文件转义问题），api-v0 §13 已同步，用户已确认；api-v0 §6.3 补充“`rects` 用完整字形框合并”，不改导出形状 |
