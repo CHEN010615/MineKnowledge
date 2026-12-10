@@ -806,7 +806,7 @@ iOS 的 B1b 发现（记录在 `mk-app-ios/docs/handoff/B1b-core-embedding-cance
 
 ### 17.3 B1b（PR #2）第二轮验收：通过
 
-`mk-app-ios` 的 PR #2（`feat/b1b-pages`，提交 `888aa7c`）：评审里要求的四项（提交规范和交接文件、两处重试入口、不稳定的 UI 测试、iCloud 备份排除）都已完成。我完整复跑：56 项通过，0 失败，0 警告；页面边界检查通过。详见 `mk-app-ios/docs/handoff/B1b-acceptance-review.md` 的 E.5。**可以合并，合并后关闭 PR #1。**
+`mk-app-ios` 的 PR #2（`feat/b1b-pages`，提交 `888aa7c`）：评审里要求的四项（提交规范和交接文件、两处重试入口、不稳定的 UI 测试、iCloud 备份排除）都已完成。我完整复跑：56 项通过，0 失败，0 警告；页面边界检查通过。详见 [PR #2 的复验记录](https://github.com/CHEN010615/mk-app-ios/pull/2)及 [`888aa7c` 的完整 UI CI](https://github.com/CHEN010615/mk-app-ios/actions/runs/48145863946)。**可以合并，合并后关闭 PR #1。**
 
 ### 17.4 下一步
 
