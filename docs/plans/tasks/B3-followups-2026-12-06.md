@@ -861,3 +861,30 @@ iOS 的 B1b 发现（记录在 `mk-app-ios/docs/handoff/B1b-core-embedding-cance
 | 用户 | 决定 rc.2 要不要改回预发布（上面第 1 点） |
 | B3e | M2c（检索和历史），同时准备 M3 的方案（见第十五节） |
 | B3f 的 agent | 阶段 0 体积探针和 Android 入口提案（见第十五节） |
+
+---
+
+## 二十、2026-12-13：iOS 的下一步执行计划；一处更正
+
+### 20.1 iOS 的执行计划
+
+iOS 验收 agent 写了全局规划建议稿（`mk-app-ios/docs/handoff/2026-12-10-next-phase-plan.md`）。编排者据此给 iOS 开发 agent 定了执行计划：`mk-app-ios/docs/handoff/2026-12-13-ios-execution-plan.md`。要点：
+
+- B1 已完成，iOS 在真实版 core 发布前只做四件小事：I1 提交交接文档（`B1b-core-embedding-cancellation.md` 删除）；I2 页面里 6 处手写的本地失败状态统一到一个构造函数；I3 在真机上验证平台适配器和前后台（iCloud 文件、文件夹、杀掉后恢复、Keychain、后台暂停、后台时间到期保存 50401、备份排除属性），这些都在 App 里，和 Fake 还是真实版无关；I4 写 C1 的测试方案（只写文档）。
+- 做完就停下，C1 等真实版 RC 发布、编排者给出任务说明后再开始。
+
+### 20.2 更正第十五节 15.1 第 1 点
+
+15.1 说 B3f 说明里的 `ios-ui-full` “在 mk-core 里不存在”。准确地说：`ios-ui-full` 是 **`mk-app-ios`** 仓库的工作流（`.github/workflows/ios-ui-full.yml`，跑完整 UI 测试，PR 转为可评审时或手动触发，用 GitHub 托管的 `xcode-27` runner），不在 `mk-core` 里，也不是自架 runner。B3f 的说明里不放它是对的：它属于 C1（iOS 改为依赖真实版 core 之后跑完整 UI 测试），由 C1 的任务说明安排。
+
+### 20.3 关键路径上的工作目前都没有人在做
+
+截至 2026-12-13，`mk-core` 自 12-09 起没有新的 PR：
+
+| 工作 | 状态 | 指令 |
+|---|---|---|
+| B3e M2c（检索和历史） | 未开始 | 第十六节 |
+| B3e M3 方案（内置厂商、系统提示、引用格式等，要用户拍板） | 未开始 | 第十六节、`B3e-domain.md` §1 |
+| B3f 阶段 0 体积探针、Android 原生入口提案 | 未开始 | 第十五节、`B3f-api-root.md` §3.6 |
+| B4 模拟厂商服务、端到端脚本、评测集 | 没有负责方，也没有任务说明 | 编排者待写任务说明 |
+| api-v0 里带日期的“补充”条目是否都有契约用例（A9 就是因为缺用例漏掉的） | 没有负责方 | 建议作为 A10 交给 `api` 的负责方盘点 |
