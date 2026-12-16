@@ -99,7 +99,7 @@ probe_blank_key           -> 空白 Key 返回结果状态 40101，无延迟、�
 ```
 
 - [x] 在两端移除 `providers.*`、`adapters.secret_error` 和旧参数转换，消费相同的 `model_ref` 与 `target`。变更通知用两个仍有效的事件种类继续检验合并与取消。保留问答失败、重试、重连和唯一终态的原断言。
-- [x] 对照 `docs/fake-scenarios.md` 逐项核对 `all_frozen_error_codes_have_scenarios` 当前覆盖的 41 个错误码。为转到任务 5 的场景注明对应测试，保留其他入口的覆盖。禁止只降低预期计数或伪造 Core 触发入口。
+- [x] 对照 `docs/fake-scenarios.md` 逐项核对原有的 41 个错误码。Core 的 `all_frozen_error_codes_have_scenarios` 覆盖其中 39 个，40402 和 50302 转到 App 任务 5，对应测试见下方交接表。禁止只降低预期计数或伪造 Core 触发入口。
 - [x] 两个脚本复跑通过，按 `crates/api/contract/cases/*.json` 的 `id` 和 `fake_only` 核对执行范围，Rust 和 Kotlin 各跑 Fake 38 项、真实版 16 项。随后执行 `cargo test --locked -p mk-api`、`scripts/check-bindings-version.sh origin/main`，提交两端驱动和用例，连同任务 1 一起评审。
 
 ## 任务 3　改造主线 M3 的对话与存储
@@ -128,7 +128,8 @@ chat_budget_too_small      -> Finished(40002)，调用数 0
 **文件**　沿用 [B3f §2–§4](tasks/B3f-api-root.md) 的 `crates/api/`、`scripts/`、`Package.swift`、`android/`、`.github/workflows/{ci,contract,release}.yml`。B4 提供本机模拟厂商，验收不依赖外部账号。
 
 - [ ] 先对两种协议各设一个回环目标，记录请求计数、路径和测试断言结果，不记录请求头或原文。用相同场景验证目标路径、分段 SSE、401、429、断流、取消和重定向拒绝。检查拒绝时第二个目标收到 0 次请求。
-- [x] 按任务 1 的签名接入任务 3。测试连接与问答共用传输检查。核对真实版 60 秒和探测 15 秒的连接与空闲上限。实现 B3f 的双构建契约执行方式，确保脚本实际加载选中的库，不能将默认 Fake 结果当作真实版结果。
+- [x] 按任务 1 的签名接入任务 3。测试连接与问答共用传输检查。实现 B3f 的双构建契约执行方式，确保脚本实际加载选中的库，不能将默认 Fake 结果当作真实版结果。
+- [ ] 核对真实版普通问答 60 秒和探测 15 秒的连接与空闲上限。
 - [x] 执行下列检查。按 B3f 在具备原生依赖的环境执行真实版测试、绑定比较、iOS 两切片和 Android Fake 消费验证。Rust、Kotlin 均需列出执行总数和仅适用 Fake 的用例。两种构建生成的 Swift、Kotlin、C 绑定应逐字节一致。
 
 ```sh
