@@ -29,15 +29,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - run: python3 -Bu e2e/run.py app-ios "$RUNNER_TEMP/m3"
-      - name: Preserve simulator evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: m3-tests
-          path: |
-            ${{ runner.temp }}/m3/UI.xcresult
-            ${{ runner.temp }}/m3/mk-fake-upgrade.*/*.xcresult
-          if-no-files-found: error
       - name: Generate the tested lock change
         run: |
           cp "$RUNNER_TEMP/m3/versions.lock" versions.lock
@@ -47,5 +38,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: m3-versions
-          path: ${{ runner.temp }}/verified/
+          path: |
+            ${{ runner.temp }}/verified/versions.lock
+            ${{ runner.temp }}/verified/versions.patch
           if-no-files-found: error
