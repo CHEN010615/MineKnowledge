@@ -2,9 +2,9 @@
 
 - 仓库：`mk-app-ios`（新建，由用户在 GitHub 创建；建议私有）
 - 分支：每个里程碑一个，例如 `feat/b1a-foundation`、`feat/b1b-pages`
-- 依赖的接口：core **0.2.0**（数字状态码版本）。`docs/api-v0.md` 全文，重点 §1.4（流）、§1.6（`Status`）、§1.8（向前兼容）、§10.3（前后台）、§13（适配器，iOS 列）、§14（Fake 版和 SwiftPM 结构）；`docs/status-codes.md`；`docs/v1-scope.md` §3、§4、§6.3；`docs/architecture.md` §5.5
+- 依赖的接口：core **0.3.0**（已发布，§1.1 为历史记录）。`docs/api-v0.md` 全文，重点 §1.4（流）、§1.6（`Status`）、§1.8（向前兼容）、§10.3（前后台）、§13（适配器，iOS 列）、§14（Fake 版和 SwiftPM 结构）；`docs/status-codes.md`；`docs/v1-scope.md` §3、§4、§6.3；`docs/architecture.md` §5.5
 - 共同约定：MineKnowledge 的 `AGENTS.md`（全部规则都适用，特别是 §1 归属、§2 协作、§3 不写防御性代码、§3.7 状态码）
-- **开工条件**：用户已创建 `mk-app-ios` 仓库；core `0.2.0-rc.1` 已发布（Fake 版）。rc 发布之前可以先搭工程，用本地路径依赖 mk-core `main` 上 `scripts/build-ios-fake.sh` 构建的 XCFramework（architecture.md §7.3），rc 发布后改为按 tag 依赖
+- **开工条件**　`mk-app-ios` 已建仓，两个 target 均精确依赖 Core `0.3.0`。见[正式依赖交接](../2026-12-15-app-provider-config.md#core-030-正式发布与-ios-升级)。
 - 后续使用方：C1（换成真实版 core 做端到端验证）
 
 ## 0. 目标
@@ -15,7 +15,7 @@
 
 | 里程碑 | 内容 |
 |---|---|
-| B1a 基础层（M） | 工程、组合根、5 个平台适配器、流的包装、前后台、状态码文案 |
+| B1a 基础层（M） | 工程、组合根、4 个平台适配器、流的包装、前后台、状态码文案 |
 | B1b 页面（L） | v1-scope §6.3 的全部页面，PDFKit 打开 PDF 并高亮 |
 
 ## 1. 开工前要确认的事
@@ -40,12 +40,14 @@ dependencies: [.package(url: "https://github.com/CHEN010615/mk-core", exact: "0.
 
 ## 2. 结构约定
 
+升级到 0.3.0 时移除启动密钥参数。App 非 UI 模块接管目录和 Keychain，采用 `openCore(config:backgroundScheduler:sourceResolver:)`，通过 `chats()` 发起问答和连接测试。
+
 1. **工程**：Xcode 工程加本地 Swift Package。最少分三层：
-   - `MKCoreAdapters`（非 UI）：5 个平台适配器、流的包装、状态码到文案的映射；
+   - `MKCoreAdapters`（非 UI）：4 个平台适配器、流的包装、状态码到文案的映射；
    - 页面模块（SwiftUI）：只依赖 core 生成的接口类型和 `MKCoreAdapters` 的包装；
    - App target（组合根）：唯一调用 `openCore`、创建适配器实例并注入的地方。
 2. **页面不能接触 core 的实现**（architecture.md §5.5 第 1 条）：页面模块不调用 `openCore`、不创建适配器的具体类型。用一个 CI 检查保证（例如脚本检查页面模块的源码里没有 `openCore(` 和适配器具体类型名），检查失败时 CI 失败。
-3. **App target**：B1 只建 **`MineKnowledge Fake`**，依赖 product `MKCoreFake`。真实版 target `MineKnowledge`（依赖 `MKCore`）等 B3f 发布真实版后在 C1 加，现在不建空壳。一个 target 只能依赖一个 product（api-v0 §14.1）。
+3. **App target**　`MineKnowledge Fake` 依赖 `MKCoreFake`，真实版 `MineKnowledge` 依赖 `MKCore`。一个 target 只能依赖一个产品（api-v0 §14.1）。
 4. **依赖 core**：`mk-core` 是公开仓库，SwiftPM 按 tag 依赖不需要令牌（toolchain.md §4）。Xcode 27.1，Swift 6.4，最低 iOS 27.0，只做 iPhone 布局。
 5. **界面文字集中管理**（v1-scope §6.3 第 4 条）：用 String Catalog，只有中文，页面代码里不写死文字。
 
@@ -58,10 +60,9 @@ dependencies: [.package(url: "https://github.com/CHEN010615/mk-core", exact: "0.
 | `FileSource` | `UIDocumentPickerViewController`（`asCopy: false`）的安全作用域 URL；第一次 `read` 时 `startAccessingSecurityScopedResource()`，用 `NSFileCoordinator` 读（会触发 iCloud 下载）；`finish()` 时停止访问；**每个来源恰好 `finish()` 一次**（api-v0 §13.2） |
 | `FolderSource` | 选择文件夹的安全作用域 URL，`FileManager.enumerator` 递归枚举 PDF；未下载的 iCloud 占位文件（`.名称.pdf.icloud`）按 `名称.pdf` 列出；文件夹最后 `finish()` |
 | `SourceResolver` | `persistent_token` 返回 `bookmarkData()` 的 Base64；`resolve_*` 用 `URL(resolvingBookmarkData:bookmarkDataIsStale:)` 还原，失效返回 40301 |
-| `SecretStore` | Keychain，`kSecClassGenericPassword`，`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`，不同步 iCloud；首次解锁前返回 50302；键名以 `mk.` 开头 |
 | `BackgroundScheduler` | 第一版空实现，直接返回成功（v1-scope §3.7） |
 
-- 适配器的错误只返回 `AdapterError::Failure { code }`，`code` 只用 api-v0 §13 列出的 6 个码（40400、40301、50303、50302、50001、50000），**不带任何描述文字**（AGENTS.md §3.7）。
+- 适配器的错误只返回 `AdapterError::Failure { code }`，按 api-v0 §13.2 区分来源，**不带任何描述文字**（AGENTS.md §3.7）。文件及来源解析按原因用 40400、40301、50303、50001 或 50000。Keychain 暂不可用由 App 本地报 50302，只有未解锁时提示解锁。后台调度返回 50302 时显示暂不可用。
 - 适配器是跨语言边界：系统 API 的错误在这里映射一次，不吞掉、不返回空结果。
 
 ### 3.2 流的包装（api-v0 §1.4）
@@ -86,7 +87,7 @@ dependencies: [.package(url: "https://github.com/CHEN010615/mk-core", exact: "0.
 
 ### 3.5 B1a 的测试
 
-- 适配器的单元测试：`FileSource` 读完、读取失败、取消时都恰好 `finish()` 一次；`SecretStore` 的增删查和 `list_keys` 只列 `mk.` 开头的键；书签失效返回 40301。
+- 适配器的单元测试：`FileSource` 读完、读取失败、取消时都恰好 `finish()` 一次；App 内部配置和密钥关联、重选与迁移（api-v0 §11、§14）；书签失效返回 40301。
 - 流包装：页面释放时没有调用 `cancel()`；`next()` 返回 `None` 后包装正常结束。
 - 状态码文案：status-codes.md 第 2 节的每个码都有文案；一个不认识的码（例如 40499、59900）按回退规则得到通用文案。
 - 页面不接触实现的 CI 检查（§2 第 2 条）：故意在页面模块里加一行 `openCore(` 时检查失败。
@@ -121,7 +122,7 @@ v1-scope §6.3 第 1 条的全部页面：文档与分组、导入、向量库�
 | 构建 | `xcodebuild` 构建 `MineKnowledge Fake`（iOS 27.0 模拟器）通过，0 个警告 | 同左 |
 | 测试 | §3.5 的单元测试全部通过 | 页面的关键交互有 UI 测试或快照测试（导入、建库、检索、对话、PDF 高亮各至少一个） |
 | 页面不接触实现 | CI 检查通过，并证明它能发现违规 | 同左 |
-| 状态码 | 文案覆盖 status-codes.md 第 2 节全部码 | Fake 的 `errors` 场景下，每个失败状态码在界面上都显示对应文案（附截图） |
+| 状态码 | 文案覆盖 status-codes.md 第 2 节全部码 | 按 Fake 的错误场景验证 39 个错误码，App 触发 40402 和 50302。导入恢复和取消另验 41000 和 49901。逐项核对界面文案并附截图 |
 | 流程 | — | Fake target 在模拟器上走完 v1-scope §4 的全部流程（导入含重复、加密、扫描版、文件夹 → 建库 → 不联网检索 → 联网多轮问答 → 删除文档后的历史 → 切换向量化模型），每个流程附截图或录屏 |
 | CI | GitHub Actions（`xcode-27` runner）在 PR 上构建和测试通过 | 同左 |
 | 防御写法 | 按 AGENTS.md §3.6、§3.7 的关键词自查，PR 描述列出保留的每一处和理由 | 同左 |

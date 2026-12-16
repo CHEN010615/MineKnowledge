@@ -1,5 +1,9 @@
 # v1 剩余任务与边界
 
+**2026-12-16 修订**　Core `v0.3.0` 已发布。按[各工作区下一步任务](2026-12-16-next-tasks.md)推进模拟厂商服务、iOS 接入和端到端验收。检索只合入排序调整，性能优化推迟。
+
+**2026-12-15 修订**　M3 已合入。按[配置移交计划](2026-12-15-app-provider-config.md)先调整 Core 0.3.0 的 Fake、契约和 domain，再做 B3f。内置目录和密钥由 App 接手。下文早期进度为历史记录。
+
 - 日期：2026-12-01
 - 编排者：整合仓库 `MineKnowledge`
 - 依赖的接口版本：api-v0（已冻结，对应 `mk-core` 0.1.x）
@@ -184,7 +188,7 @@ B4、B5 只依赖文档，可随时开始
 | [B3b](tasks/B3b-embed.md) | `embed` | 用 llama.cpp 实现 `Embedder`、`EmbedderFactory`；iOS 用 Metal 后端，Android 用 CPU 后端；给出两个模型的 `EmbeddingProfile` 并对照参考向量验证 | llama.cpp 版本；绑定方式；测试用的两个 GGUF |
 | [B3c](tasks/B3c-index.md) | `index` | 用 SQLite 实现 `IndexStore`：FTS5（中文用 trigram）、int8 向量、按 `DocSet` 过滤、新旧两份向量并存；20 万分块的规模测试 | int8 量化方案（architecture.md §6 的措辞有歧义） |
 | [B3d](tasks/B3d-llm.md) | `llm` | 用 reqwest 实现 `ChatClient`：OpenAI 和 Anthropic 两种格式、SSE、错误映射到 §12 的错误码、超时；实现 `Downloader`（缺口提案第 9 条） | Android 上 rustls-platform-verifier 的初始化要求 |
-| [B3e](tasks/B3e-domain.md) | `domain` | 导入流程、分块（不跨页）、两条任务队列、RRF、对话与滑动窗口、引用规范化、历史；只用 `ports` 的 Fake 做测试；分 M1～M3 三个 PR | 分块参数、检索参数、查询超长的处理、对话参数和系统提示、内置厂商名单、引用格式（v1-scope §8 留给实现的项，负责方提方案，用户拍板） |
+| [B3e](tasks/B3e-domain.md) | `domain` | 导入流程、分块（不跨页）、两条任务队列、RRF、对话与滑动窗口、引用规范化、历史；只用 `ports` 的 Fake 做测试；分 M1～M3 三个 PR | 分块参数、检索参数、查询超长的处理、对话参数和系统提示、引用格式（v1-scope §8 留给实现的项，负责方提方案，用户拍板） |
 | [B3f](tasks/B3f-api-root.md) | `api` 组合根 | 把真实实现装配进 `domain`，用构建特性在两套实现之间切换；契约测试在真实版上也要通过；发布 `MKCore` 和 `core`，每个 ABI 不超过 20 MB | 依赖 B3a～B3e、B5；构建特性的形状；测试用的模型和厂商 |
 
 #### B4 整合仓库测试设施（M）
@@ -221,7 +225,7 @@ B4、B5 只依赖文档，可随时开始
 | GitHub 仓库的所有者和仓库名，以及是否私有（文档默认私有） | A1、A6 |
 | GitHub Packages 发布权限、macOS runner 额度 | A6 |
 | multilingual-e5-small 的 GGUF 托管地址：已确认放在 `mk-core` 的 Release 附件（2026-12-06） | B5 |
-| 内置厂商名单、系统提示等（B3e §1 的表）：由 B3e 负责方提出方案，用户拍板。分块参数已确认（2026-12-06） | B3e |
+| 系统提示等（B3e §1 的表）：由 B3e 负责方提出方案，用户拍板。分块参数已确认（2026-12-06） | B3e |
 | pdfium 来源和生成字符的处理规则：都已确认（2026-12-06）。来源是自建静态库，版本 `chromium/8193` | B3a |
 | llama.cpp 版本、绑定方式 | B3b |
 | int8 量化方案：已确认每个向量一个缩放系数（2026-12-06） | B3c |

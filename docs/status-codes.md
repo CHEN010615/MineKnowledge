@@ -62,14 +62,14 @@
 | 40001 | `LibraryEmpty` | 否 | 向量库没有成员 | 向量库里还没有文档 |
 | 40002 | `ContextTooSmall` | 否 | 模型的上下文放不下最少的内容 | 这个模型的上下文太短 |
 | 40100 | `ApiKeyInvalid` | 否 | 厂商返回 401 或 403 | API Key 无效 |
-| 40101 | `ApiKeyMissing` | 否 | 没有设置 API Key | 请先设置 API Key |
+| 40101 | `ApiKeyMissing` | 否 | App 未找到密钥或调用时传入空白 Key | 请先设置 API Key |
 | 40300 | `NotAllowed` | 否 | 操作不允许（例如删除“未分组”、重新生成已完成的一轮、切换提交后取消） | 不能执行这个操作 |
 | 40301 | `FilePermissionDenied` | 否 | 没有读取权限，或权限已失效 | 没有访问这个文件的权限 |
 | 40302 | `PrivacyNoticeRequired` | 否 | 用户还没确认联网提示 | （显示联网提示） |
 | 40303 | `ChatReadOnly` | 否 | 对话所用的向量库已删除 | 向量库已删除，对话只读 |
 | 40400 | `NotFound` | 否 | ID 不存在或已被删除 | 内容不存在或已删除 |
 | 40401 | `ProviderModelNotFound` | 否 | 厂商返回模型不存在 | 厂商找不到这个模型 |
-| 40402 | `ModelNotConfigured` | 否 | 对话或默认模型不存在 | 请先选择模型 |
+| 40402 | `ModelNotConfigured` | 否 | App 找不到当前引用或默认模型 | 请先选择模型 |
 | 40403 | `ModelNotDownloaded` | 是 | 需要的向量化模型还没下载 | 请先下载向量化模型 |
 | 40900 | `NameConflict` | 否 | 分组或向量库重名 | 名称已存在 |
 | 40901 | `JobConflict` | 否 | 已有同类任务在进行 | 已有同类任务在进行 |
@@ -99,7 +99,7 @@
 | 50201 | `ModelDownloadFailed` | 是 | 模型下载失败 | 模型下载失败 |
 | 50300 | `ProviderUnavailable` | 是 | 厂商返回 5xx 或过载 | 厂商服务暂时不可用 |
 | 50301 | `NetworkUnavailable` | 是 | 无法连接 | 无法连接网络 |
-| 50302 | `SecretUnavailable` | 是 | 系统安全存储暂时不可用（例如设备重启后尚未解锁） | 请先解锁设备 |
+| 50302 | `SecretUnavailable` | 是 | App 读取系统安全存储时暂不可用（例如设备重启后尚未解锁）。适配器返回值的转换见 api-v0 §13.2 | 安全存储未解锁时提示「请先解锁设备」，其他来源提示「暂时不可用，请稍后重试」 |
 | 50303 | `FileNotDownloaded` | 是 | 云端文件（例如 iCloud）未能下载到本机 | 文件还没下载到本机 |
 | 50400 | `NetworkTimeout` | 是 | 超时 | 网络超时 |
 | 50401 | `NetworkInterrupted` | 是 | 连接中断（包括后台时间用完、App 被终止） | 连接中断 |
@@ -132,4 +132,4 @@
 | | `Failed { error }` | 错误的状态码 | — |
 | `ConnectionTestResult` | `ok: true` / `ok: false` + `error` | 20000 / 错误的状态码 | `latency_ms` |
 | `BackgroundRunOutcome` | `Finished` / `Stopped` | 20000 / 10300 | — |
-| `AdapterError`（App → core） | `NotFound` / `PermissionDenied` / `NotDownloaded` / `Unavailable` / `Io` / `Unexpected` | 40400 / 40301 / 50303 / 50302 / 50001 / 50000 | 不再带 `detail`；类型是只有 `Failure { code }` 一个变体的枚举（UniFFI 的回调错误必须是枚举）；未声明的数字当作 50000 |
+| `AdapterError`（App → core） | `NotFound` / `PermissionDenied` / `NotDownloaded` / `Unavailable` / `Io` / `Unexpected` | 40400 / 40301 / 50303 / 50302 / 50001 / 50000 | 仅有 `Failure { code }`。这些是回调输入值，未声明的数字当作 50000。真实版导入将 50302 映射到 50001，后台调度保留 50302（api-v0 §13.2） |
