@@ -12,7 +12,7 @@
 
 **2026-12-15 · 已批准**　按发布决定直接采用正式版 `v0.3.0`，跳过原定的 `v0.3.0-rc.1`。见[发布交接](#core-030-正式发布与-ios-升级)和[本地真机记录](#ios-本地真机记录2026-12-15)。
 
-**2026-12-16 核对**　勾选依据为[初次交接](#core-初次实施交接2026-12-15)和[正式发布](#core-030-正式发布与-ios-升级)。任务 1～3 随 Core PR #40 一起交付。涉及旧版失败记录的步骤，无逐项证据的保留未勾选。双构建契约已验证，B4 双协议联调和 Android 真实版仍待验收。
+**2026-12-17 核对**　任务 1～3 随 Core PR #40 交付。任务 4 的 B4 双协议联调和任务 5 已交付，任务 7 已验收 iOS 与 Core 的锁定组合。默认超时时长实测、Android 真实 AAR 和任务 6 尚未完成。见[各工作区下一步任务](2026-12-16-next-tasks.md)。旧版失败记录等缺少逐项证据的检查保留未勾选。
 
 ## 全局约束
 
@@ -45,7 +45,7 @@
 | 4　装配与发布 | mk-core / B3f、发布负责人，MineKnowledge / B4 提供模拟服务 | 任务 3 | 正式版 `v0.3.0` 的 iOS 双产品和 Android Fake |
 | 5　iOS 配置和调用 | mk-app-ios / B1、C1 | 任务 4 的精确标签 | 配置、密钥、升级及问答全流程 |
 | 6　Android 接线 | mk-app-android / B2 | `core-fake:0.3.0` | 骨架编译、启动和平台说明 |
-| 7　整合验收 | MineKnowledge / C1 | 任务 5、6 的候选提交 | 端到端证据及流水线记录的版本组合 |
+| 7　整合验收 | MineKnowledge / C1 | 任务 5、6 各端候选提交 | 按平台记录端到端证据，流水线只锁定已验证的组合 |
 
 任务 1、2 在同一 Core 接口 PR 内按顺序提交和评审，避免旧执行器与新绑定混用。任务 5、6 可以分别推进。
 
@@ -127,9 +127,9 @@ chat_budget_too_small      -> Finished(40002)，调用数 0
 
 **文件**　沿用 [B3f §2–§4](tasks/B3f-api-root.md) 的 `crates/api/`、`scripts/`、`Package.swift`、`android/`、`.github/workflows/{ci,contract,release}.yml`。B4 提供本机模拟厂商，验收不依赖外部账号。
 
-- [ ] 先对两种协议各设一个回环目标，记录请求计数、路径和测试断言结果，不记录请求头或原文。用相同场景验证目标路径、分段 SSE、401、429、断流、取消和重定向拒绝。检查拒绝时第二个目标收到 0 次请求。
+- [x] 先对两种协议各设一个回环目标，记录请求计数、路径和测试断言结果，不记录请求头或原文。用相同场景验证目标路径、分段 SSE、401、429、断流、取消和重定向拒绝。检查拒绝时第二个目标收到 0 次请求。见 [B4 双协议验证](https://github.com/CHEN010615/MineKnowledge/pull/3)，16 个场景通过。
 - [x] 按任务 1 的签名接入任务 3。测试连接与问答共用传输检查。实现 B3f 的双构建契约执行方式，确保脚本实际加载选中的库，不能将默认 Fake 结果当作真实版结果。
-- [ ] 核对真实版普通问答 60 秒和探测 15 秒的连接与空闲上限。
+- [ ] 核对真实版普通问答 60 秒和探测 15 秒的连接与空闲上限。已核对默认参数和短时测试，正式时长仍须分别实测，见[验收判据](2026-12-16-next-tasks.md#配置移交任务-4-的剩余验收)。
 - [x] 执行下列检查。按 B3f 在具备原生依赖的环境执行真实版测试、绑定比较、iOS 两切片和 Android Fake 消费验证。Rust、Kotlin 均需列出执行总数和仅适用 Fake 的用例。两种构建生成的 Swift、Kotlin、C 绑定应逐字节一致。
 
 ```sh
@@ -158,7 +158,10 @@ scripts/check-release-version.sh 0.3.0
 
 **接口**　组合根按任务 4 的同一精确标签升级工程和本地包。非 UI 模块向页面提供不含密钥的目录、默认引用和配置操作。它负责为 `createChat`、`ask`、`retryLast`、`switchModel` 和 `testConnection` 准备对应参数，页面不读取已存 Key。
 
-- [ ] 新增 `Tests/ProviderStoreTests.swift`，并在 `KeychainSecretStoreTests.swift`、`SettingsUITests.swift`、`ConversationUITests.swift`、`FakeBoundaryPresentationTests.swift` 迁入旧服务的行为覆盖。先运行下方命令，确认旧入口或旧行为触发失败。
+[iOS #6](https://github.com/CHEN010615/mk-app-ios/pull/6) 已合并，11 项指定用例及迁移对照见 PR。Debug、Release 厂商测试各 19/19，锁定提交的[完整回归](https://github.com/CHEN010615/mk-app-ios/actions/runs/49758205226/attempts/4) 98/98。[正式版真机](https://github.com/CHEN010615/mk-app-ios/pull/7)和[平台专项](https://github.com/CHEN010615/mk-app-ios/pull/8)另行记录，首次解锁前的 50302 尚未真机实测。
+
+- [x] 新增 `Tests/ProviderStoreTests.swift`，并在 `KeychainSecretStoreTests.swift`、`SettingsUITests.swift`、`ConversationUITests.swift`、`FakeBoundaryPresentationTests.swift` 迁入旧服务的行为覆盖。
+- [ ] 核对原计划要求的旧入口或旧行为失败记录。已有 Release 启动失败的复现，未见全部迁移用例在改造前的逐项结果。
 
 ```text
 testCatalogAndOverrides   -> 预置顺序稳定，手填默认 8192/2048，覆盖值重开后仍在
@@ -174,10 +177,10 @@ testImportSecrets         -> 旧键不自动复用，需重填的地址不能测
 testRetryAfterRemoval     -> 40402，无网络，旧回答和草稿保留，显式重选后可继续
 ```
 
-- [ ] 按提案 §4 读入带版本的资源，保存用户改动和默认值。沿用 M3 已确认的 OpenAI、Anthropic、DeepSeek 顺序，按协议验收结果选择预置模型。Fake 场景单独匹配任务 1 的示例 ID，禁止用真实凭据填充夹具。接入 `fitsRag`，不在 Swift 复制预算公式。Keychain 调用离开主线程。配置和密钥各自隔离 Fake、UI 测试和真实版。
-- [ ] 按提案 §5 在旧 Fake 首次打开成功后、加载设置前消费交接文件。导入失败显示可恢复的错误，保留来源。保留旧 ID，不把示例凭据或旧联网确认带入真实版。
-- [ ] 切换启动、设置、默认选择、确认提示、发送、重新生成和历史恢复的全部调用。用 App 本地通知刷新设置与模型选择器。用户取消授权时既不取 Key 也不发送。取 Key 期间切换本对话模型、取消、配置过期或后台时间用尽，丢弃迟到结果。仅更改全局默认值时继续执行。
-- [ ] 重跑下方检查，要求 0 警告、测试通过。真实 target 按 C1 验证。提交依赖更新、配置实现及测试，附模拟器结果和 Keychain 真机检查记录。
+- [x] 按提案 §4 读入带版本的资源，保存用户改动和默认值。沿用 M3 已确认的 OpenAI、Anthropic、DeepSeek 顺序，按协议验收结果选择预置模型。Fake 场景单独匹配任务 1 的示例 ID，禁止用真实凭据填充夹具。接入 `fitsRag`，不在 Swift 复制预算公式。Keychain 调用离开主线程。配置和密钥各自隔离 Fake、UI 测试和真实版。
+- [x] 按提案 §5 在旧 Fake 首次打开成功后、加载设置前消费交接文件。导入失败显示可恢复的错误，保留来源。保留旧 ID，不把示例凭据或旧联网确认带入真实版。
+- [x] 切换启动、设置、默认选择、确认提示、发送、重新生成和历史恢复的全部调用。用 App 本地通知刷新设置与模型选择器。用户取消授权时既不取 Key 也不发送。取 Key 期间切换本对话模型、取消、配置过期或后台时间用尽，丢弃迟到结果。仅更改全局默认值时继续执行。
+- [x] 重跑下方检查，要求 0 警告、测试通过。真实 target 按 C1 验证。提交依赖更新、配置实现及测试，附模拟器结果和 Keychain 真机检查记录。
 
 ```sh
 scripts/check-page-boundary.py
@@ -198,11 +201,14 @@ xcodebuild -project MineKnowledge.xcodeproj -scheme 'MineKnowledge Fake' \
 
 ## 任务 7　端到端验收与回退
 
-- [ ] 在 B4 模拟服务上分别跑 OpenAi 和 Anthropic。新建选 A，改默认到 B，继续提问仍发 A。让 A 下一轮返回 429 并保留失败轮。将 A 改址，确认未重新输入 Key 时测试新址没有请求，旧对话重试被拦截且失败轮仍在。明确选择 B 后重新生成，只有 B 收到这次请求。另测未授权、删除、离线重开和取消。
-- [ ] 运行升级、全新安装和失败恢复三组测试。核对文档、对话 ID、轮次、引用、默认选择、密钥隔离和确认状态。确认测试连接请求不含用户问题、历史或检索片段。
-- [ ] 核对各仓推送提交对应的 `push` CI。iOS 快速检查只含两项 UI 冒烟测试，重要合并或发布前在实际候选提交上运行 `ios-ui-full` 并确认成功。提交改变必须重跑，排队、跳过、取消和旧提交不算通过。
-- [ ] 记录 Core 标签、App 提交、测试证据和未验证项。端到端成功后由整合流水线更新 `versions.lock`，禁止手改。原有锁文件尚无已验证组合，不能据此宣称已通过集成。
-- [ ] 如任一阶段失败，停止推广该版本，未升级的 App 继续锁定原标签。已写入新格式的设备保留现有数据，修复后用更高版本前向升级。禁止用旧 Core 强开新库、清库、删除 Key 或覆盖已发制品。
+**本轮范围**　[整合仓 #4](https://github.com/CHEN010615/MineKnowledge/pull/4) 在模拟器使用正式 `MKCore`、App 适配器和 B4。真实 App 界面覆盖两项冒烟，其余业务流程使用独立入口。离线重开通过停用模拟厂商验证。升级使用[持久化 Fake](../../e2e/upgrade/README.md)，不涵盖旧开发版 SQLite 自动迁移。任务 6 仍待执行，Android 尚未入锁。
+
+- [x] 在 B4 模拟服务上分别跑 OpenAI 和 Anthropic。新建选 A，改默认到 B，继续提问仍发 A。让 A 下一轮返回 429 并保留失败轮。将 A 改址，确认未重新输入 Key 时测试新址没有请求，旧对话重试被拦截且失败轮仍在。明确选择 B 后重新生成，只有 B 收到这次请求。另测未授权、删除、离线重开和取消。
+- [x] 运行升级、全新安装和失败恢复三组测试。核对文档、对话 ID、轮次、引用、默认选择、密钥隔离和确认状态。确认测试连接请求不含用户问题、历史或检索片段。
+- [x] 核对本轮 iOS、Core 和整合仓验收提交对应的 `push` CI。iOS 快速检查只含两项 UI 冒烟测试，重要合并或发布前在实际候选提交上运行 `ios-ui-full` 并确认成功。提交改变必须重跑，排队、跳过、取消和旧提交不算通过。
+- [x] [完整验收](https://github.com/CHEN010615/MineKnowledge/actions/runs/49806158651)通过。流水线生成的 [`versions.lock`](../../versions.lock) 已记录 Core `v0.3.0`（`390c3ff`）和 iOS `0.1.0`（`4cecd14`）。后续更新按[版本锁流程](../../e2e/README.md#流水线和版本锁)执行，禁止手改。
+
+**回退规则（本轮未触发）**　如任一阶段失败，停止推广该版本，未升级的 App 继续锁定原标签。已写入新格式的设备保留现有数据，修复后用更高版本前向升级。禁止用旧 Core 强开新库、清库、删除 Key 或覆盖已发制品。
 
 ## iOS 本地真机记录（2026-12-15）
 
@@ -214,7 +220,7 @@ xcodebuild -project MineKnowledge.xcodeproj -scheme 'MineKnowledge Fake' \
 4. 首次未确认联网时收到 40302。确认后由 App 的 `ProviderStore` 从真实版钥匙串取密钥，通过真实 Core 向 `deepseek-chat` 发出一次问答。共 5 段增量，首段耗时 619 毫秒，623 毫秒完成，终态 20000。回答 `751879038 [1]` 与原文数字一致，PDFKit 核对第 1 页的引用高亮覆盖了原文。终止进程并重开后只有一轮，答案摘要和引用一致。
 5. 移除临时入口，重新安装并启动正常真实版。保留 Fake 和原有数据。去敏记录在 iOS 工作树的 `.local/DeepSeek-联调-F38242/`，包括 `验收.md`、`ask-1.json`、`history.json`、`evidence.json`、`conversation.png` 和 `reference.png`。
 
-样例模型下载取消时下载量为零，状态 49900，依赖的向量化任务为 50201。本次未覆盖语义检索、全程手动点击、其他厂商、Android 和远端 CI。候选制品发布后仍需统一更新正式工程及 AppModules 的精确依赖和锁文件，再执行任务 7。
+样例模型下载取消时下载量为零，状态 49900，依赖的向量化任务为 50201。本次未覆盖语义检索、全程手动点击、其他厂商、Android 和远端 CI。后续正式包的接入与验收结果见任务 5、7。
 
 ## Core 初次实施交接（2026-12-15）
 
@@ -259,4 +265,4 @@ xcodebuild -project MineKnowledge.xcodeproj -scheme 'MineKnowledge Fake' \
 - `mk-app-ios` 的「模型接入页面优化」工作区已更新主工程、`AppModules/Package.swift` 和两份 `Package.resolved`，精确锁定远端 `0.3.0` 与上述标签提交。Xcode 和 SwiftPM 在空目录检出的 Git 版本和四个原生库切片均与发布包一致。
 - `MineKnowledge` 方案选择 `MKCore`，`MineKnowledge Fake` 和回归测试选择 `MKCoreFake`。两版均通过 iPhone 目标 Debug、Release 和模拟器 Debug，共六次构建，零警告。签名、符号、同目录切换、页面边界和依赖检查均通过。
 - iPhone 17、iOS 27.0 模拟器通过 95 项 Fake 回归，含 51 项基础测试、2 项 Keychain 和 42 项 UI 测试。第二组首次在测试进程启动时退出，重新启动后 25 项全部通过。两份最终报告有 95 个不同的用例，零失败、零跳过。证据在 iOS 工作区 `.local/remote-core-0.3.0/`。
-- iOS 更改留在工作区，尚未提交、推送或运行 iOS 远端 CI。本轮未安装到手机、访问真实厂商或重复使用密钥。之前的 DeepSeek 验收使用本地真实版，正式发布包的真机端到端验收留给 C1。整合仓 `versions.lock` 未修改。
+- 以上为正式发布当天的记录。当时 iOS 更改尚未提交，整合仓 `versions.lock` 未更新。正式包接入、真机验收与版本锁更新见本计划任务 5、7。
