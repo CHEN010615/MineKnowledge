@@ -1,21 +1,21 @@
 # B3f `api` 组合根：装配真实版 core 并发布
 
 - 仓库与分支：在 `mk-core` 最新 `main` 上新建 `feat/b3f-real-core`。
-- 接口基线：数字状态码版 `0.2.0`。本说明核对了 2026-12-07 的 `main` `95cced0`，开工时复核 B3e 完整合入后的公开签名。[api-v0](../../api-v0.md) · [状态码表](../../status-codes.md) · [mk-core 基线](https://github.com/CHEN010615/mk-core/tree/95cced01c40d238063f81c183168cc6350e68a34)
+- 接口基线：联网问答配置版 `0.3.0`。下文源码链接指向 2026-12-07 的实现。装配时以新版接口和 B3e 的实际签名为准。[api-v0](../../api-v0.md) · [状态码表](../../status-codes.md) · [mk-core 基线](https://github.com/CHEN010615/mk-core/tree/95cced01c40d238063f81c183168cc6350e68a34)
 - 共同约定：[任务 README](README.md) · [AGENTS.md](../../../AGENTS.md) · [架构 §4.2、§5.5、§7、§11](../../architecture.md)
-- **开工条件**：B3a～B3e 全部合入，包含 B3a 静态归档消费改动及 B3e 的 M1、完整 M2、M3。M2a 已合入，M2b 与 PDFium 归档消费已提交评审。M2c 的检索与历史在 M2b 合并后开始。B5 的模型发布及匿名校验、B3d 的 Android TLS 初始化入口已交付。[M2b PR #34](https://github.com/CHEN010615/mk-core/pull/34) · [归档消费 PR #35](https://github.com/CHEN010615/mk-core/pull/35) · [B3e 任务](B3e-domain.md) · [B3 后续 §13](B3-followups-2026-12-06.md#十三2026-12-07-合并结果验收)
+- **开工条件**　B3a～B3e 的主线实现已合入，M3 随 #38 合入。以[配置移交计划](../2026-12-15-app-provider-config.md)中任务 1～3 的 Core 新接口为装配基线。B5 的模型发布及匿名校验、B3d 的 Android TLS 初始化入口已交付。[M2b PR #34](https://github.com/CHEN010615/mk-core/pull/34) · [归档消费 PR #35](https://github.com/CHEN010615/mk-core/pull/35) · [B3e 任务](B3e-domain.md) · [B3 后续 §13](B3-followups-2026-12-06.md#十三2026-12-07-合并结果验收)
 - 后续使用方：C1 端到端验证、B1 的 iOS 真实版 target、B2 的 Android 包接线。
 
 ## 0. 目标
 
 1. 通过现有 `open_core` 把 `pdf`、`embed`、`index`、`llm` 装配进 `domain`。同一提交生成的 Fake 和真实版 Swift、Kotlin 及 C 绑定逐字节一致。
 2. 在两种构建上运行 A5 的数字状态码契约。Fake 跑全量，真实版跳过已标 `fake_only` 的用例。
-3. 在现有 Fake 发布流程中增加真实版 SwiftPM product `MKCore` 和 Maven 制品 `com.mineknowledge:core`，交付可消费的 RC。[api-v0 §14](../../api-v0.md#14-fake-版-core)
+3. 在现有 Fake 发布流程中增加真实版 SwiftPM product `MKCore` 和 Maven 制品 `com.mineknowledge:core`，交付可消费的制品。[api-v0 §14](../../api-v0.md#14-fake-版-core)
 
 ## 1. 开工前确认
 
 1. **构建特性**。沿用 `default = ["fake"]`。`fake` 和 `real` 互斥，同时启用或都未启用时编译报错。真实版用 `--no-default-features --features real`，iOS 真实版额外开启转发给 `mk-embed/metal` 的 `metal`。构建特性方案由编排者确认。
-2. **发布版本**。以 `0.2.0` 的冻结接口为基线，区分 §13 的 `0.2.0-rc.1` 发布安排和 B3f 的真实版发布。B3f 只做到预发布，具体版本与触发时机由编排者和用户确认。
+2. **发布版本**　`v0.3.0` 已正式发布 iOS 双产品和 Android Fake，见[发布交接](../2026-12-15-app-provider-config.md#core-030-正式发布与-ios-升级)。Android 真实版按[下一步任务 C2](../2026-12-16-next-tasks.md)另行评审和发布。
 3. **确定性契约环境**。说明 Rust 与 Kotlin/JVM 怎样使用同一套小 GGUF、固定摘要和模拟厂商响应。真实 `domain` 要求目录中的下载 URL 为 HTTPS，测试接线须满足该校验和出站策略。可以通过现有 `EmbeddingConfig.downloader` 为测试提供固定模型传输，并说明 JVM 怎样用同一测试设置。模拟对话服务可以走符合既有策略的回环 HTTP。生产目录使用 §3.3 的已验收地址。[目录校验](https://github.com/CHEN010615/mk-core/blob/95cced01c40d238063f81c183168cc6350e68a34/crates/domain/src/models.rs#L42-L58) · [B3d 任务](B3d-llm.md)
 
 ## 2. 范围
@@ -31,16 +31,16 @@
 ### 3.1 装配与资源归属
 
 1. **入口校验**。在 `open_core` 把 `CoreConfig`、`DeviceProfile` 转成内部配置。校验 `data_dir` 与 `cache_dir` 为绝对路径，线程数、内存预算和批大小为正数，处理数值换算溢出。真实版按接口约定忽略 `fake`。目录独占沿用 `domain` 的持久层锁，同一 `data_dir` 第二次打开返回 42300。重开时未完成任务按 10300 恢复，等 `enter_foreground` 继续。[api-v0 §2](../../api-v0.md#2-初始化)
-2. **PDF 与索引**。用 `PdfiumExtractor`、`SqliteIndexStore::open(path, IndexOptions)` 和 App 来源适配器组装 `mk_domain::Core::open`。向 `mk_domain::Config` 传 `data_dir`、`max_threads` 和 `embedding`。索引库位于 `data_dir`，交接时说明 `IndexOptions.read_connections`、`vector_cache_bytes` 怎样从设备预算取值。最终构造参数以 B3e 合入后的签名为准。[domain 构造入口](https://github.com/CHEN010615/mk-core/blob/95cced01c40d238063f81c183168cc6350e68a34/crates/domain/src/lib.rs#L35-L51) · [索引选项](https://github.com/CHEN010615/mk-core/blob/95cced01c40d238063f81c183168cc6350e68a34/crates/index/src/lib.rs#L24-L49)
+2. **PDF 与索引**。用 `PdfiumExtractor`、`SqliteIndexStore::open(path, IndexOptions)` 和 App 来源适配器组装 `mk_domain::Core::open`。向 `mk_domain::Config` 传 `data_dir`、`max_threads`、`embedding` 和 `chat_client`。按 api-v0 §11 将当次配置和独立 Key 转为 `mk_domain::TurnModel` 与 `mk_ports::Endpoint`。探测只传模型名和 Endpoint。索引库位于 `data_dir`，交接时说明 `IndexOptions.read_connections`、`vector_cache_bytes` 怎样从设备预算取值。最终构造参数以 B3e 合入后的签名为准。[domain 构造入口](https://github.com/CHEN010615/mk-core/blob/95cced01c40d238063f81c183168cc6350e68a34/crates/domain/src/lib.rs#L35-L51) · [索引选项](https://github.com/CHEN010615/mk-core/blob/95cced01c40d238063f81c183168cc6350e68a34/crates/index/src/lib.rs#L24-L49)
 3. **向量化**。构造 `mk_domain::EmbeddingConfig { batch_size, catalog, factory, downloader, available_space }`。`LlamaEmbedderFactory::new(EmbedOptions { threads, batch_size })` 使用已校验的设备参数。`available_space` 查询 `data_dir` 所在卷的可用空间，供下载和切换预算使用。模型安装和续传由 `domain` 管理，`<sha256>.part` 与 `<sha256>.gguf` 同置于 `data_dir/models/`，便于同卷原子安装。`cache_dir` 供可被系统清理的缓存使用。[EmbeddingConfig](https://github.com/CHEN010615/mk-core/blob/95cced01c40d238063f81c183168cc6350e68a34/crates/domain/src/models.rs#L18-L33) · [M2 设计 §3～§5](https://github.com/CHEN010615/mk-core/blob/95cced01c40d238063f81c183168cc6350e68a34/crates/domain/docs/m2-design.md)
 4. **网络**。`HttpChatClient::new(Arc<Runtime>)` 和 `HttpDownloader::new(Arc<Runtime>, Duration)` 共用一个启用 I/O 和定时器的多线程 Tokio runtime。在阻塞线程调用同步端口，在异步上下文之外释放最后一个 runtime 所有者。出站策略、镜像处理及 TLS 继续由既有网络和领域边界负责。[llm 接口](https://github.com/CHEN010615/mk-core/blob/95cced01c40d238063f81c183168cc6350e68a34/crates/llm/src/lib.rs)
-5. **App 适配器**。用 UniFFI 的 `FileSource`、`FolderSource`、`SourceResolver`、`SecretStore` 和 `BackgroundScheduler` 对接 `domain` 对应入口。密钥和后台调度接线核对 M3 完整合入后的签名。保持阻塞线程、同来源串行访问和恰好一次 `finish()` 的约定。[api-v0 §13](../../api-v0.md#13-平台适配器)
+5. **App 适配器**。用 UniFFI 的 `FileSource`、`FolderSource`、`SourceResolver` 和 `BackgroundScheduler` 对接 `domain` 对应入口。App 只为单次调用提供 Key。保持阻塞线程、同来源串行访问和恰好一次 `finish()` 的约定。[api-v0 §13](../../api-v0.md#13-平台适配器)
 6. **Android TLS**。真实 AAR 的 Android 专用 JNI 接线在首次 HTTPS 请求前用 `applicationContext` 调 `mk_llm::initialize_android_tls(&mut jni::Env, JObject)`。初始化入口与联网实现链接到同一个 `libmkcore.so`。接入 `org.rustls:rustls-platform-verifier:0.2.0`，与 `Cargo.lock` 中的 Android 组件版本保持一致。验收发布依赖、消费工程解析、Manifest、资源及 R8 保留规则。未初始化时 `llm` 返回 52600。保留冻结的 `open_core` 签名。UniFFI 无法表达 JNI 的 `Context`，所以需要一个只在 Android 上存在的原生入口（例如 AAR 里的 Kotlin `external fun` 加对应的 JNI 函数），这属于对外接口变更：**先在 MineKnowledge 的 `docs/proposals/` 提交提案**（形状、App 启动时的调用方式、没有初始化时的行为、对 B2 的影响），评审通过前不实现（AGENTS.md §2.2）。B3f 负责核心 AAR 和双 ABI，App 启动调用由 B2 接线。[B3d 实现与交接](https://github.com/CHEN010615/mk-core/pull/15)
 
 ### 3.2 类型与状态转换
 
 1. 将 `mk_domain::Status { code, retryable }` 两个值原样转成 UniFFI `Status`。方法失败导出 `CoreError::Failure { status }`。任务、导入、文档向量化、向量库、下载、对话、测试连接和后台执行继续使用各自的状态记录。数据字段按冻结接口的状态码规则携带。
-2. App 适配器使用单变体 `AdapterError::Failure { code }`。在跨语言桥把数字转成 `mk_domain::AdapterError { code }`，由领域边界按文件读取、恢复或密钥访问的上下文分类。未声明的回调异常以及约定之外的数字归为 50000。错误、状态、事件和日志遵循数字状态码约定，文案由 App 管理。[api-v0 §1.6、§12、§13](../../api-v0.md) · [状态码表](../../status-codes.md) · [现有转换](https://github.com/CHEN010615/mk-core/blob/95cced01c40d238063f81c183168cc6350e68a34/crates/api/src/adapters.rs)
+2. App 适配器使用单变体 `AdapterError::Failure { code }`。在跨语言桥把数字转成 `mk_domain::AdapterError { code }`，由领域边界按文件读取、来源恢复的上下文分类。未声明的回调异常以及约定之外的数字归为 50000。错误、状态、事件和日志遵循数字状态码约定，文案由 App 管理。[api-v0 §1.6、§12、§13](../../api-v0.md) · [状态码表](../../status-codes.md) · [现有转换](https://github.com/CHEN010615/mk-core/blob/95cced01c40d238063f81c183168cc6350e68a34/crates/api/src/adapters.rs)
 3. `domain` 用 Unicode 标量计数。公开的检索 `highlights` 和回答 `citation_spans` 按对应片段或回答换成 UTF-16 码元。测试覆盖 emoji 和 CJK 扩展 B 区字符。PDF 矩形沿用冻结接口的页面坐标约定。[api-v0 §1.3、§6.3、§7.1](../../api-v0.md)
 
 ### 3.3 模型目录与 PDF 静态归档
@@ -73,7 +73,7 @@ PDFium 消费项目自建的 `chromium/8193` 静态归档（`ae33e57aff13857a4dd
 1. **iOS**。`build-ios-release.sh` 构建 Fake 和启用 Metal 的真实版，分别覆盖真机与模拟器 arm64 切片。`Package.swift` 新增 `MKCore` product 和 `MKCoreNative` binary target，与 `MKCoreFake` 共用 Swift target `MKCore` 和 `mkcoreFFI`。单个 App target 只能选择一个 product。在 SwiftPM 声明 libc++、PDFium 和 Metal 所需的系统框架，用独立消费工程验收链接。
 2. **Android**。沿用已锁定工具链及 `minSdk 34`，发布含 `arm64-v8a` 和 `x86_64` 的 `com.mineknowledge:core` AAR。对每个裁剪后的 `libmkcore.so` 核对符号、动态依赖和 16 KiB LOAD 对齐。核对 §3.1 的 verifier/JNI 初始化接线以及已发布 Maven 制品的依赖解析。验收范围是核心制品、双 ABI 的编译链接和打包。
 3. **大小与许可**。每个真实版 Android ABI 的裁剪后 `.so`、每个 iOS 切片的链接增量分别检查 20 MiB 门槛。Fake 继续执行原 8 MiB 检查。发布说明记录各项字节数和计量方式，随 Release 附上 PDFium、第三方组件、llama.cpp、SQLite 等许可证及清单。
-4. **RC**。用户确认后触发 `release.yml`，交付带 SHA-256 的 SwiftPM 原生资产和 Maven AAR。按发布标签验证 SwiftPM 消费，并从 Maven 解析已发布的 Android 制品，复核双 ABI 与 verifier 依赖。正式发布由编排者在 C1 后跟进。[架构发布规则](../../architecture.md#7-构建产物与版本) · [A6 流水线](A6-release-pipeline.md)
+4. **Android 真实版 RC**　用户确认后触发 `release.yml`。从 Maven 解析已发布的 AAR，复核双 ABI 与 verifier 依赖。[架构发布规则](../../architecture.md#7-构建产物与版本) · [A6 流水线](A6-release-pipeline.md)
 
 ### 3.6 阶段 0：体积探针（B3e 全部完成之前就可以做）
 
@@ -100,7 +100,7 @@ PDFium 消费项目自建的 `chromium/8193` 静态归档（`ae33e57aff13857a4dd
 | 契约与坐标 | 在 Fake 和真实版分别跑 `scripts/run-contract-rust.sh`、`scripts/run-contract-kotlin.sh`，记录用例数、跳过项和真实 PDF 坐标结果。 |
 | 绑定 | `scripts/check-bindings.sh` 覆盖 Fake、真实版和仓库绑定的比较。 |
 | 构建产物 | iOS 两切片、Android 双 ABI、16 KiB 对齐、动态依赖、体积和发布制品的消费验证均有可核对记录。 |
-| iOS 消费与放行 | 编排者在 Mac 上按 RC 标签依赖 `MKCore`，在模拟器导入并检索示例 PDF。 |
+| iOS 消费与放行 | 编排者在 Mac 上按 `v0.3.0` 标签依赖 `MKCore`，在模拟器导入并检索示例 PDF。 |
 
 ## 5. 交接
 

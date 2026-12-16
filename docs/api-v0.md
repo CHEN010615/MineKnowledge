@@ -2,6 +2,7 @@
 
 - 日期：2026-11-29
 - 状态：已冻结（2026-11-29）；修订：2026-12-02 适配器的 `close()` 改名为 `finish()`（[提案](proposals/2026-12-02-adapter-rename-for-kotlin.md)）；2026-12-07 错误和各类执行状态统一为数字状态码，删除所有描述文字字段（[提案](proposals/2026-12-07-numeric-status-codes.md)，大版本变更，core 版本改为 0.2.0）
+- 2026-12-15 冻结 `0.3.0`。[联网问答配置交给 App](proposals/2026-12-15-app-provider-config.md)，破坏性变更。§15 保持不变。
 - 相关文档：[v1-scope.md](v1-scope.md)（功能与规则）、[architecture.md](architecture.md)（架构）
 
 本文定义 `mk-core` 的 v0 接口：§1～§14 是 App 与 core 之间的对外接口（`api` crate，经 UniFFI 生成 Swift 与 Kotlin 绑定），包括平台适配器（§13）和 Fake 版 core（§14）；§15 是 core 内部各 crate 之间的接口（`ports` crate）。冻结后发布只包含 Fake 实现的 `mk-core` 0.1.0（architecture.md §9 第 2 步）。
@@ -31,6 +32,7 @@
 | 同步方法 | 位置 |
 |---|---|
 | `core_version()` | §2 |
+| `ChatService::fits_rag()` | §7、§11 |
 | `Core` 上取各服务的方法 | §2 |
 | `watch_changes()`、`watch_job()` | §1.5、§10 |
 | 各流对象的 `cancel()` | §1.4 |
@@ -41,7 +43,7 @@
 
 ### 1.3 标识与时间
 
-- 所有 ID 都是不透明字符串，App 不解析、不拼接，只用来比较和回传。类型名只为了可读：`DocId`、`GroupId`、`LibraryId`、`ChatId`、`TurnId`、`SearchId`、`JobId`、`ProviderId`、`ChatModelId`、`EmbeddingModelId`。
+- ID 都是不透明字符串。App 分配 `ProviderId`、`ChatModelId` 并保证不复用，Core 只比较和保存。其余 ID 由 Core 分配，App 只比较和回传。类型名只为了可读：`DocId`、`GroupId`、`LibraryId`、`ChatId`、`TurnId`、`SearchId`、`JobId`、`ProviderId`、`ChatModelId`、`EmbeddingModelId`。
 - 时间是 Unix 毫秒（`i64`）。
 - 页码从 0 开始，App 显示时加 1。
 - **文本范围一律按 UTF-16 码元计数**，与 Swift 的 `NSString` / `NSAttributedString` 和 Kotlin 的 `String` 一致，由 core 负责换算。
@@ -75,7 +77,6 @@ enum DataChange {
   Groups,
   Libraries,                 // 向量库的增删改、成员、状态变化
   History,                   // 对话和检索记录的增删改
-  Providers,                 // 三方模型配置变化
   EmbeddingModels,           // 下载状态、当前模型变化
   Jobs,                      // 任务的新增和状态变化（进度变化不发，进度看 watch_job）
 }
@@ -131,7 +132,6 @@ fn core_version() -> String                   // core 的语义版本号，例�
 
 async fn open_core(
   config: CoreConfig,
-  secret_store: SecretStore,
   background_scheduler: BackgroundScheduler,
   source_resolver: SourceResolver,
 ) -> Result<Core>
@@ -144,7 +144,6 @@ Core
   fn search() -> SearchService
   fn chats() -> ChatService
   fn history() -> HistoryService
-  fn providers() -> ProviderService
   fn embedding_models() -> EmbeddingModelService
   fn jobs() -> JobService
   fn watch_changes() -> ChangeStream
@@ -378,7 +377,10 @@ SearchService
 - `limit` 取 1～100，App 通常传 20。
 - 由用户提交触发，不随输入实时检索：每次成功的调用都会写入一条历史记录（设计方的判断），包括零命中和只做了关键词检索的情况；返回错误或被取消的调用不写历史（2026-12-07 补充）。
 - 查询超过当前模型的最大 token 数时只做关键词检索，`coverage.semantic_docs` 为 0（用户 2026-12-07 确认）。
-- 融合：关键词和语义两路各取 `max(50, limit)` 个候选，用 RRF 融合（`k = 60`，名次从 1 起，两路等权），取前 `limit` 个；同一个分块同时出现在两路候选里时 `match_kind` 为 `Both`（用户 2026-12-07 确认）。
+- 关键词和语义两路各取 `max(50, limit)` 个候选，两路等权按 RRF 融合（`k = 60`，名次从 1 起）。同一分块同时命中两路时标为 `Both`。完成下述排序后取前 `limit` 个。
+- [2026-12-16 获准的本地排序实验](proposals/2026-12-16-search-ranking.md)在分组回归后保留。已发布的 0.3.0 仍按原始 RRF 排序。
+  - 首尾去空白后若查询只含 ASCII 字母和数字且两者都有，只有一条词法命中时，该命中在同分时优先。其他同分按 `ChunkId` 升序。
+  - 对无数字、至少四个词的 ASCII 查询，按连续英文字母计词。至少有一条词法命中，且每条命中的高亮段数都少于查询词数的一半时，若语义第一名仅命中语义路并排在融合结果第 2 至 10 位，给该项的 `score` 加 `1/61` 并移至第一。其他项的相对顺序和前十集合不变。
 - 当前模型还没下载时只做关键词检索，`coverage.semantic_docs` 为 0。
 - 向量库为空时返回 `LibraryEmpty`。
 - **首次语义检索可能要几秒**：App 启动后第一次语义检索需要把向量化模型加载进内存（默认模型约 0.6 GB）。App 可以在进入检索或对话页面时调用 `embedding_models().preload()` 提前加载；界面不能按毫秒级响应设计首次检索。
@@ -450,13 +452,17 @@ record ChatDetail {
 
 ```
 ChatService
-  async fn create_chat(library_id: LibraryId, model: Option<ModelRef>) -> Result<ChatSummary>   // 为空时用默认模型
+  async fn create_chat(library_id: LibraryId, model: ModelRef) -> Result<ChatSummary>
   async fn get_chat(id: ChatId) -> Result<ChatDetail>
-  async fn ask(id: ChatId, question: String) -> Result<AnswerStream>
-  async fn retry_last(id: ChatId) -> Result<AnswerStream>
+  async fn ask(id: ChatId, question: String, config: ChatConfig, api_key: String) -> Result<AnswerStream>
+  async fn retry_last(id: ChatId, config: ChatConfig, api_key: String) -> Result<AnswerStream>
   async fn watch_active_turn(id: ChatId) -> Result<Option<AnswerStream>>   // 重新接上正在生成的回答
   async fn stop(id: ChatId) -> Result<()>                                   // 停止正在生成的回答
   async fn switch_model(id: ChatId, model: ModelRef) -> Result<ChatSummary>
+  async fn test_connection(target: ChatTarget, api_key: String) -> Result<ConnectionTestResult>
+  async fn privacy_notice_acknowledged() -> Result<bool>
+  async fn acknowledge_privacy_notice() -> Result<()>
+  fn fits_rag(context_window: i32, max_output: i32) -> Result<bool>
   async fn rename_chat(id: ChatId, title: String) -> Result<ChatSummary>
 
 AnswerStream
@@ -475,13 +481,14 @@ enum AnswerEvent {
 
 | 规则 | 说明 |
 |---|---|
-| 首次提示 | 用户还没确认联网提示时，`ask` 返回 `PrivacyNoticeRequired`；App 显示提示，用户确认后调用 `providers().acknowledge_privacy_notice()` 再重试（v1-scope.md §3.4.1 第 3 条） |
+| 首次提示 | 用户还没确认联网提示时，`ask` 和 `retry_last` 返回 `PrivacyNoticeRequired`；App 显示提示，用户确认后调用 `chats().acknowledge_privacy_notice()` 再重试（v1-scope.md §3.4.1 第 3 条） |
 | 流的结束 | 每个 `AnswerStream` 都以一个 `Finished` 事件结束，然后返回 `None`。失败也通过 `Finished`（状态为 `Failed`）告知，`next()` 本身不抛错 |
 | 停止 | `stop` 或 `cancel()` 之后，流先返回已排队的事件，再返回 `Finished`（状态码 49900） |
 | 离开页面 | 释放 `AnswerStream` 不会停止生成（§1.4）。回到对话页时调用 `watch_active_turn`：有正在生成的一轮时，返回的新流先发 `Started` 和一个包含已生成全部文本的 `Delta`，再继续推送；没有时返回 `None` |
 | 引用标记 | core 在系统提示里给片段编号，要求模型用 `[n]` 引用。core 识别 `[n]`、`[n, m]`、`[n][m]`、`【n】` 这几种写法，统一规范化成逐个的 `[n]` 后再输出；`citation_spans` 给出每个标记的位置，App 不需要自己解析。编号不存在的标记保留为普通文字，不出现在 `citation_spans` 里 |
 | 只读对话 | `read_only` 为 true 时，`ask`、`retry_last`、`switch_model` 返回 `ChatReadOnly` |
 | 同时只能有一轮 | 上一轮还在生成时调用 `ask` 或 `retry_last`，返回 `ChatBusy` |
+| 当轮配置 | 按 §11 传参。登记前引用不匹配报 40000，不登记、不替换旧轮。登记后切换只影响下一轮 |
 | 重新生成 | `retry_last` 只能用于状态码为 49900 或 4xxxx/5xxxx 的最后一轮：删除这一轮，用同一个问题生成新的一轮（新的 `TurnId`）。最后一轮是 20000 时返回 `NotAllowed` |
 | 对话标题 | 创建时为空字符串，第一轮提问后自动设为问题的前 30 个字符（设计方的判断） |
 | 边生成边保存 | 生成过程中，core 定期把已生成的文本写入数据库，状态码为 10200。App 被终止后，下次打开时这些轮次改为 50401（`NetworkInterrupted`），已生成的部分保留 |
@@ -661,89 +668,33 @@ JobStream
 | 进度频率 | `ProgressChanged` 最多每 250 毫秒发一次 |
 | 结束的任务 | 结束后保留到 App 调用 `dismiss_job`，最长保留 30 天，便于用户之后查看导入结果（设计方的判断） |
 
-## 11. ProviderService
+## 11. 联网问答配置
 
 ### 11.1 数据
 
 ```
 enum ApiFormat { OpenAi, Anthropic }
-
-record ChatModel {
-  id: ChatModelId,
-  name: String,                     // 发给厂商的模型名，例如 "gpt-4o"
-  context_window: i32,              // token
-  max_output: i32,                  // token
-  is_builtin: bool,                 // 内置厂商预置的模型不能删除，但可以修改上下文长度
-  fits_rag: bool,                   // 上下文是否放得下系统提示、检索片段和预留的回答长度（v1-scope.md §3.4.3 第 4 条）
+record ChatTarget { base_url: String, api_format: ApiFormat, model_name: String }
+record ChatConfig {
+  model_ref: ModelRef,
+  target: ChatTarget,
+  context_window: i32,
+  max_output: i32
 }
-
-enum ProviderKind { Builtin { vendor: String }, Custom }
-
-record Provider {
-  id: ProviderId,
-  kind: ProviderKind,
-  name: String,
-  api_format: ApiFormat,
-  base_url: String,
-  has_api_key: bool,                // 只返回是否已设置；任何接口都不返回 API Key 本身
-  models: Vec<ChatModel>,
-}
-
-record CustomProviderInput {
-  name: String,
-  api_format: ApiFormat,
-  base_url: String,
-}
-
-record ChatModelInput {
-  name: String,
-  context_window: Option<i32>,      // 为空时用保守的默认值 8192
-  max_output: Option<i32>,          // 为空时用 2048
-}
-
-record ConnectionTest {
-  api_format: ApiFormat,
-  base_url: String,
-  api_key: Option<String>,          // 为空时使用 provider_id 对应的已保存 Key
-  provider_id: Option<ProviderId>,
-  model_name: String,
-}
-
-record ConnectionTestResult {
-  status: Status,                   // 20000 成功，4xxxx/5xxxx 失败的原因
-  latency_ms: Option<i32>,          // status 为 20000 时必有
-}
+record ConnectionTestResult { status: Status, latency_ms: Option<i32> }
 ```
 
-### 11.2 方法
+### 11.2 调用规则
 
-```
-ProviderService
-  async fn list_providers() -> Result<Vec<Provider>>        // 总是列出全部内置厂商（含未设置 Key 的），自定义的按创建时间排在后面
-  async fn create_custom_provider(input: CustomProviderInput) -> Result<Provider>
-  async fn update_custom_provider(id: ProviderId, input: CustomProviderInput) -> Result<Provider>
-  async fn delete_custom_provider(id: ProviderId) -> Result<()>
-  async fn set_api_key(id: ProviderId, key: String) -> Result<()>
-  async fn clear_api_key(id: ProviderId) -> Result<()>
-  async fn add_model(id: ProviderId, input: ChatModelInput) -> Result<ChatModel>
-  async fn update_model(id: ProviderId, model_id: ChatModelId, input: ChatModelInput) -> Result<ChatModel>
-  async fn remove_model(id: ProviderId, model_id: ChatModelId) -> Result<()>
-  async fn test_connection(test: ConnectionTest) -> Result<ConnectionTestResult>
-  async fn default_model() -> Result<Option<ModelRef>>
-  async fn set_default_model(model: ModelRef) -> Result<()>
-  async fn privacy_notice_acknowledged() -> Result<bool>
-  async fn acknowledge_privacy_notice() -> Result<()>
-```
+App 非 UI 模块维护内置目录、自定义项、默认模型、配置通知及安全存储。新建对话解析默认值，已有对话按 `ModelRef` 取配置。缺少模型报 40402，缺 Key 报 40101，安全存储暂不可用报 50302。地址或协议变化后换用新厂商 ID，解除密钥关联并清空受影响的默认值，旧会话须显式重选。取 Key 期间取消、切换目标或后台期限到期，禁止补发。
 
-| 规则 | 说明 |
-|---|---|
-| 测试连接 | 不需要先保存：用页面上正在编辑的地址、格式、Key 和模型名发一个极短的请求，超时 15 秒（v1-scope.md §3.6.1 第 4 条）。连接本身的失败放在 `ConnectionTestResult.error` 里，只有参数不合法时才抛出 `CoreError` |
-| API Key | `set_api_key` 经 `SecretStore` 适配器写入系统安全存储；core 的数据库和日志里都不出现 API Key |
-| 请求地址 | 必须是 `https://`；为方便调试本机或局域网的服务，`http://` 只允许 `localhost`、`127.0.0.1` 和私有网段地址（设计方的判断） |
-| OpenAI 格式 | 调用 `{base_url}/chat/completions`，流式（SSE）；`base_url` 例如 `https://api.openai.com/v1`。DeepSeek 等兼容厂商归入这一格式 |
-| Anthropic 格式 | 调用 `{base_url}/v1/messages`，流式（SSE） |
-| 删除 | 删除厂商或模型时，正在使用它的对话保留；下次提问前需要 `switch_model`，否则返回 `ModelNotConfigured`。默认模型被删除时变为空 |
-| 内置厂商名单 | 由 core 内置，随 core 版本更新；具体名单和预置模型在实现时确定（v1-scope.md §8） |
+方法见 §7。测试、提问和重新生成均单独传 Key，禁止记录或持久化。平台存储和目录规则见 [已批准提案 §4](proposals/2026-12-15-app-provider-config.md)。
+
+1. `api` 在跨语言入口校验一次。两个 ID、问题和模型名各自去除首尾空白后均须非空，窗口和最大输出须为正数。参数错误报 40000。Key 为空或全空白时，问答方法抛 40101，测试连接按下文返回结果。其余含控制字符的 Key 报 40000。App 找不到配置时在本地报 40402，读取凭据时区分暂不可用（50302）和未设置（40101），不以空串代替。
+2. `base_url` 必须含主机，拒绝用户信息、查询串、片段、空白、控制字符和反斜杠。通常只允许 HTTPS，调试 HTTP 仅允许 `localhost`、`127.0.0.1`、IPv4 私网地址和 IPv6 唯一本地地址。App 只传基础地址。`llm` 对 OpenAi 追加 `/chat/completions`，对 Anthropic 追加 `/v1/messages`，发送前执行 `OutboundPolicy.decide`，拒绝即终止，不跟随重定向、不换厂商。
+3. 普通问答的连接和空闲上限各 60 秒。预算由 Core 统一计算。沿用 M3 的估算规则，预留 `R = min(2048, max_output)`，同时将 R 作为请求输出上限。`fits_rag` 判断 `context_window >= 4193 + R`。例如最大输出 2048 时，6240 返回 false，6241 返回 true。提示不禁止保存。实际发送前按本轮证据、问题和历史重算，最少内容仍放不下时不联网，以 `Finished(40002)` 结束。
+4. `test_connection` 仅由用户主动触发，发固定短问题 `Reply OK.`，最多输出 8 token，连接和空闲上限各 15 秒。不带本地材料，不读写对话，不代替联网确认。参数错误抛 40000。缺 Key 返回结果状态 40101。网络或厂商失败放在 `ConnectionTestResult.status`，只有 20000 携带 `latency_ms`。
+5. 不新增状态码。方法失败与流结束沿用 [状态码表](status-codes.md)。`retryable` 表示原样重试是否可能成功，用户修正配置后主动重新生成按 §7 判断。App 本地错误在非 UI 边界映射到同一套数字语义。Core 不接收厂商返回的展示文案作为错误详情，不持久化整份 `ChatConfig`、请求头或密钥。Rust 含凭据的类型不派生 `Debug`，各端日志、事件、错误、崩溃附加信息均不得包含 Key。
 
 ## 12. 状态码
 
@@ -763,7 +714,7 @@ ProviderService
 ```
 enum AdapterError {                                     // 适配器方法的错误；UniFFI 的回调错误必须是枚举，所以只有一个变体（和 CoreError 一样）
   Failure { code: u32 },                                // status-codes.md：40400 不存在、40301 没有权限、50303 云端文件未下载到本机、
-                                                        // 50302 暂时不可用（例如安全存储未解锁）、50001 读写失败、50000 其他错误；
+                                                        // 50302 平台暂不可用、50001 读写失败、50000 其他错误；
                                                         // 其他数字一律当作 50000
 // Rust 侧为 AdapterError 实现 From<UnexpectedUniFFICallbackError>：App 抛出未声明的错误时转成 code 50000，不会导致崩溃
 
@@ -790,13 +741,6 @@ trait SourceResolver {                                  // 按持久令牌重新
   fn release(token: String)                             // core 不再需要这个令牌，App 释放持久权限
 }
 
-trait SecretStore {
-  fn get(key: String) -> Result<Option<String>, AdapterError>
-  fn set(key: String, value: String) -> Result<(), AdapterError>
-  fn delete(key: String) -> Result<(), AdapterError>
-  fn list_keys() -> Result<Vec<String>, AdapterError>   // 只列出 core 写入的键，用于清理孤立条目
-}
-
 trait BackgroundScheduler {
   fn request_run(work: BackgroundWork) -> Result<(), AdapterError>   // 请求系统在后台执行；系统允许时 App 调用 run_in_background
   fn cancel(work: BackgroundWork) -> Result<(), AdapterError>
@@ -810,7 +754,6 @@ enum BackgroundWork { Import, Embed }
 2. **同一个适配器对象不会被并发调用；不同对象之间可能并发。** Swift 实现标注为 `@unchecked Sendable`，Kotlin 实现不需要额外同步，只要不同对象之间不共享可变状态。
 3. **访问权限在第一次读取时获取**：`FolderSource.open_file` 和 `list_entries` 只返回描述，不打开文件描述符，也不申请访问权限；`FileSource` 在第一次 `read` 时才打开。
 4. **每个 `FileSource` 恰好调用一次 `finish()`**，包括读取失败和任务取消的情况；`FolderSource` 在它打开的所有 `FileSource` 都 `finish()` 之后才 `finish()`。
-5. `SecretStore` 的键都以 `mk.` 开头，例如 `mk.provider.<provider_id>`。`open_core` 时 core 用 `list_keys` 找出数据库里已经没有对应厂商的键并删除。
 
 ### 13.3 各平台的实现
 
@@ -819,10 +762,8 @@ enum BackgroundWork { Import, Embed }
 | `FileSource` | `UIDocumentPickerViewController`（`asCopy: false`）返回的安全作用域 URL。第一次 `read` 时调用 `startAccessingSecurityScopedResource()`，并用 `NSFileCoordinator` 协调读取，这会触发 iCloud 文件的下载；下载失败返回 50303。`finish()` 时停止访问 | `ACTION_OPEN_DOCUMENT` 返回的 content URI。第一次 `read` 时用 `ContentResolver.openInputStream` 打开，顺序读取（部分 provider 返回的是管道，不能定位，所以只用顺序读）；`size()` 取 `OpenableColumns.SIZE`，可能为空 |
 | `FolderSource` | 选择文件夹得到安全作用域 URL，用 `FileManager.enumerator` 递归枚举，未下载的 iCloud 占位文件（`.名称.pdf.icloud`）按 `名称.pdf` 列出；子文件的访问依赖文件夹的安全作用域，所以文件夹最后 `finish()` | `ACTION_OPEN_DOCUMENT_TREE` 返回的树 URI，用 `DocumentsContract.buildChildDocumentsUriUsingTree` 递归查询，按扩展名或 MIME 类型 `application/pdf` 筛选 |
 | 持久令牌 | `persistent_token` 返回 URL 的 `bookmarkData()`（Base64）；`resolve_*` 用 `URL(resolvingBookmarkData:bookmarkDataIsStale:)` 还原，失效时返回 40301 | 调用 `takePersistableUriPermission` 后返回 URI 字符串；`release` 时调用 `releasePersistableUriPermission`，避免占满系统对持久授权数量的上限。选文件夹时只持久化树 URI |
-| `SecretStore` | Keychain，`kSecClassGenericPassword`，可访问性 `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`，不同步到 iCloud；设备重启后首次解锁前返回 50302 | Android Keystore 生成的 AES-GCM 密钥加密后存入 App 私有存储；密文文件和 `data_dir` 都在备份规则（`dataExtractionRules`）中排除，因为 Keystore 的密钥不会随备份恢复；解密失败时当作没有这个键 |
 | `BackgroundScheduler` | 第一版空实现，直接返回成功（v1-scope.md §3.7）；以后用 `BGContinuedProcessingTask`，任务开始时调用 `run_in_background`，到期时调用 `stop_background_run` | 以后用 WorkManager：`Worker.doWork` 里调用 `run_in_background`，`onStopped` 时调用 `stop_background_run`；第一版只有占位实现 |
 
-iOS 卸载 App 后 Keychain 条目仍会保留；重装后由第 5 条的清理逻辑删除孤立的键。
 
 ## 14. Fake 版 core
 
@@ -853,15 +794,17 @@ record FakeOptions {
 - **检索与问答**：按夹具返回命中片段；问答逐字输出夹具里的回答和引用，不发起任何网络请求。
 - **首次语义检索延迟**：默认模拟 2 秒的模型加载，便于界面处理这种情况。
 
+- **持久化升级**　仅持久化 Fake 按 [提案 §5.1](proposals/2026-12-15-app-provider-config.md) 将 v2 升为 v3。先原子写出 `data_dir/provider-export-v1.json`，再提交 v3。App 仅可读取和删除该交接文件，完成一次性导入后清理。密钥不导出，旧键不自动复用。
+
 ### 14.3 场景
 
-0.1.0 至少提供以下场景，随产物一起发布场景说明（每个场景里有哪些数据）：
+0.3.0 至少提供以下场景，随产物一起发布场景说明（每个场景里有哪些数据）：
 
 | 场景 | 内容 |
 |---|---|
-| `default` | 3 个分组、20 个文档、2 个向量库（其中 1 个正在向量化）、5 条历史记录、2 个已配置的厂商 |
-| `empty` | 首次安装：没有文档、没有厂商、模型未下载 |
-| `errors` | 每个失败状态码（4xxxx、5xxxx）都有一个触发方式，在场景说明中列出 |
+| `default` | 3 个分组、20 个文档、2 个向量库（其中 1 个正在向量化）、5 条历史记录、联网提示已确认，App 的模拟目录提供两个已配置厂商 |
+| `empty` | 首次安装：没有文档、无默认模型、无凭据、模型未下载 |
+| `errors` | 每个由 Core 产生的失败状态码都有一个触发方式，在场景说明中列出 |
 | `large` | 2000 个文档、20 个向量库、500 条历史记录，用于测试分页和列表性能 |
 
 **示例 PDF**：夹具附带几份示例 PDF 及其片段坐标，覆盖普通页面、旋转 90 度的页面、裁剪框原点不为 0 的页面，以及跨多行的片段。

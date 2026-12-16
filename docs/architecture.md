@@ -9,7 +9,7 @@
 
 产品：原生的个人知识库应用。用户导入 PDF，在设备上建立本地向量索引与词法索引；回答由云端生成模型完成，使用用户自己提供的 API Key。
 
-平台：长期覆盖 iOS、Android、macOS、Windows。**四个平台共用同一份 core**，各平台只写 UI 和平台适配器。
+平台：长期覆盖 iOS、Android、macOS、Windows。**四个平台共用同一份 core**，各平台负责 UI、联网问答配置和平台适配器。
 
 第一版范围：
 
@@ -56,9 +56,9 @@
 
 | 仓库 | 职责 | 产出 | 开发机 | 工具链 |
 |---|---|---|---|---|
-| `mk-core` | 全部业务逻辑与本地能力：PDF 提取、分块、Embedding、索引、检索融合、RAG、云端模型调用、隐私判定、会话、元数据 | AAR、XCFramework、Fake 版 AAR 与 XCFramework | Windows（WSL2） | Rust、NDK、CMake |
-| `mk-app-android` | Android UI、组合根、平台适配器（文件、密钥、后台任务）；第一版只有工程骨架（§3.4） | APK / AAB | Windows | Android Studio、模拟器 |
-| `mk-app-ios` | iOS UI、组合根、平台适配器 | IPA | Mac | Xcode、模拟器 |
+| `mk-core` | 跨平台业务与本地能力：PDF 提取、分块、Embedding、索引、检索融合、RAG、云端模型调用、隐私判定、会话、元数据 | AAR、XCFramework、Fake 版 AAR 与 XCFramework | Windows（WSL2） | Rust、NDK、CMake |
+| `mk-app-android` | Android UI、组合根、联网问答配置、平台适配器（文件、后台任务）；第一版只有工程骨架（§3.4） | APK / AAB | Windows | Android Studio、模拟器 |
+| `mk-app-ios` | iOS UI、组合根、联网问答配置、平台适配器 | IPA | Mac | Xcode、模拟器 |
 | `MineKnowledge` | 整合：工具链基线、`versions.lock`、端到端测试、CI 模板、跨仓文档与接口变更提案 | 经过验证的版本组合 | Mac | 只需构建和运行测试的工具 |
 
 ### 3.2 为什么是 4 个
@@ -74,7 +74,7 @@ mk-app-android / mk-app-ios ──UniFFI 绑定──▶ mk-core（api ▶ domai
 MineKnowledge：锁定三个代码仓库的版本组合，跑端到端测试
 ```
 
-1. App 的页面模块只依赖 `mk-core` 生成的接口类型（Kotlin `interface`、Swift `protocol`），不依赖具体实现。组合根是唯一例外：它创建真实的 core 实例并注入平台适配器。
+1. App 的页面模块只依赖 App 的非 UI 配置接口和 `mk-core` 生成的接口类型（Kotlin `interface`、Swift `protocol`），不依赖具体实现。组合根是唯一例外：它创建真实的 core 实例并注入平台适配器。
 2. 平台适配器的接口在 `mk-core` 的 `api` crate 里声明，实现在各 App 仓库的独立非 UI 模块里。
 3. App 之间互不依赖。
 
@@ -160,7 +160,7 @@ core 从第一版起就按四个平台设计，以后增加桌面端时不改业
 
 ### 5.3 接口定义
 
-正式定义见 [api-v0.md](api-v0.md)：初始化见 §2，各服务见 §3～§11（`DocumentService`、`GroupService`、`VectorLibraryService`、`SearchService`、`ChatService`、`HistoryService`、`EmbeddingModelService`、`JobService`、`ProviderService`），错误码见 §12，平台适配器（`FileSource`、`FolderSource`、`SourceResolver`、`SecretStore`、`BackgroundScheduler`）见 §13。功能和规则见 [v1-scope.md](v1-scope.md)。
+正式定义见 [api-v0.md](api-v0.md)：初始化见 §2，各服务见 §3～§10（`DocumentService`、`GroupService`、`VectorLibraryService`、`SearchService`、`ChatService`、`HistoryService`、`EmbeddingModelService`、`JobService`），联网配置见 §11，错误码见 §12，平台适配器（`FileSource`、`FolderSource`、`SourceResolver`、`BackgroundScheduler`）见 §13。功能和规则见 [v1-scope.md](v1-scope.md)。
 
 ### 5.4 “非功能修改”的判定
 
@@ -174,7 +174,7 @@ core 从第一版起就按四个平台设计，以后增加桌面端时不改业
 
 ### 5.5 保证页面改动不影响下层
 
-1. **构建期约束**：App 的页面模块（组合根除外）只能依赖生成的接口类型，引用具体实现时编译失败。
+1. **构建期约束**：App 的页面模块（组合根除外）只能依赖 App 的非 UI 配置接口及生成的接口类型，引用具体实现时编译失败。
 2. **接口变更检测**：生成的 Kotlin 和 Swift 绑定提交在 `mk-core` 的 `bindings/` 目录里，CI 重新生成并比对，不一致时失败；PR 里 `bindings/` 相对 `main` 有变化而版本号没变时，CI 也失败。是小版本还是大版本由接口提案的评审决定（§7.2）。
 3. **Fake 版 core**：`mk-core` 用 `fake` 特性构建一个 Fake 版产物，接口完全相同，按测试夹具回放事件，不包含 pdfium 和 llama.cpp。各平台的 App 共用同一个 Fake，行为一致，也能尽早暴露绑定层的问题。真实版和 Fake 版在构建期切换，不能在运行时切换（两个产物导出相同的符号）：iOS 用两个 App target 分别依赖 `MKCore` 和 `MKCoreFake`，Android 用两个 Gradle product flavor 分别依赖 `core` 和 `core-fake`（api-v0.md §14.1）。
 4. **契约测试**：同一批夹具（“请求 → 期望事件序列”，覆盖正常、错误、取消）既驱动 Fake，也在真实 core 上校验。不包含“未知事件”：绑定和库一起生成、一起发布，运行时 App 不会收到不认识的枚举值；api-v0 §1.8 要求 App 写默认分支，是为了 core 升小版本后 App 仍能编译，这一点只能在 App 侧检查。
@@ -186,7 +186,7 @@ core 从第一版起就按四个平台设计，以后增加桌面端时不改业
 | core 语言 | Rust | 四个平台是同一份原生库，分块等带版本号的规则只有一份实现；能在桌面上用 `cargo test` 跑全部业务测试 |
 | 异步运行时 | tokio，线程数由设备配置决定（手机默认上限 4） | PDF 提取、推理、扫描在阻塞线程池里执行 |
 | 取消 | 每个调用对应一个 `CancelToken`，传给网络请求和各实现 crate | PDF 提取在页之间检查，推理在批次之间检查，扫描在分块之间检查 |
-| 网络 | reqwest + rustls + rustls-platform-verifier | 使用系统信任库；支持 OpenAI 和 Anthropic 两种 API 格式的流式调用，内置厂商和自定义厂商都归为这两种格式；用户第一次使用联网问答时提示一次“问题、对话历史和检索到的片段会发给所选厂商”（v1-scope.md §3.4.1） |
+| 网络 | reqwest + rustls + rustls-platform-verifier | 使用系统信任库；支持 OpenAI 和 Anthropic 两种 API 格式的流式调用，App 按当轮传入基础地址、协议、模型、预算和独立 Key。Core 仅保存引用、确认状态及历史；用户第一次使用联网问答时提示一次“问题、对话历史和检索到的片段会发给所选厂商”（v1-scope.md §3.4.1） |
 | PDF 提取 | pdfium（固定版本，项目自建静态库） | 上游 pdfium-binaries 只发布动态库，所以用固定的 Chromium 源码和上游打包脚本自建静态库，每个 pdfium 版本只构建一次，归档和 SHA-256 发布在 `mk-core` 的 Release 附件，CI 和组合根按地址下载；自带的补丁属于提取规则（§6.1）。按页返回文本片段、字符偏移、文字框坐标；加密、损坏、超大文件返回类型化错误。第一版有页面提取失败时整份文件不导入，以后的版本再支持跳过失败页（[提案](proposals/2026-12-02-partial-pdf-import.md)） |
 | PDF 渲染 | 平台能力（PDFKit / PdfRenderer） | 使用 core 返回的坐标做高亮 |
 | 分块 | 按 Unicode 标量数和句子边界切分，导入时不加载模型或分词器 | 上限同时限制原文的标量数和 NFKD 展开后的标量数：兼容字符（例如 `㎏`、`①`）在分词前会展开成多个字符，只按字数估算会超出模型上限。具体数值见 B3e 任务说明。模型目录里每个模型都要验证分块不超出最大 token 数，新增模型时复验（§6.4 第 3 条）。切换当前模型不改变分块和引用位置（§6.4）。分块不跨页，引用和高亮只涉及一页（api-v0.md §6.3） |
