@@ -29,7 +29,7 @@
 - 归属：只改 `mk-app-android`；不写 core 的业务逻辑；不加第三方依赖（Android 官方库、`kotlinx` 官方库可以用，其他的要用户同意）；缺接口时写进 PR 描述的“接口问题”，不在 App 里绕过。
 - **必须严格按 core 的对外接口开发**：接口以 `core-fake` AAR 里自动生成的 Kotlin 绑定（包 `uniffi.mkcore`）为编译期的依据，语义以 `docs/api-v0.md` 和 `docs/status-codes.md` 为准；只调用公开的类型和方法；不依赖 Fake 的实现细节；不直接读写 core 的 `data_dir`（唯一例外是接口返回的 PDF 路径）；不自己解析 PDF；状态是**状态码**（`Status` 记录）不是 Kotlin 的 `when` 可穷举的类型，按 `status.code` 判断；不认识的状态码按 `code / 100`、再按第一位大类回退；是否重试只看 `retryable`；文案只在 App 里（`strings.xml`），core 不传描述文字，App 也不显示、不记录异常的 `message`。
 - 不写防御性代码（Kotlin 版）：不用 `runCatching {}` 吞失败、不用 `!!` 和 `?.let {}` 掩盖必有的值，要么 `requireNotNull`/`check`，要么在入口校验；错误只在边界处理一次；新增 `catch`、`runCatching`、`?:`、重试、兜底之前先回答“这是边界吗、有能复现的失败和测试吗、有文档约定吗”。
-- 适配器的错误：`throw AdapterException.Failure(code)`，只用 api-v0 §13 列出的 6 个状态码（40400、40301、50303、50302、50001、50000），不带描述文字；core 的错误：捕获 `CoreException.Failure`，读 `status.code` 和 `status.retryable`。
+- 适配器用 `throw AdapterException.Failure(code)`，不带描述文字。按 api-v0 §13.2，文件及来源解析按原因用 40400、40301、50303、50001 或 50000。Keystore 暂不可用由 App 本地报 50302，与后台调度返回的 50302 区分。捕获 `CoreException.Failure` 后读 `status.code` 和 `status.retryable`。
 - 命令和完成标准：构建 0 个警告、测试全部通过、不改测试去迁就代码、PR 描述写实际运行的命令和结果、没验证的写“未验证”。
 - 协作：每个里程碑一个分支，不直接在 `main` 上开发；**不自己合并**，编排者验收后才合并；提交信息 `类型: 说明`；**提交作者用 GitHub noreply 邮箱**。
 - 安全（尤其仓库公开时）：不提交 `*.jks`、`*.keystore`、`keystore.properties`、`local.properties`、`gradle.properties` 里的令牌、`.env`、`.DS_Store`、`build/`、`.gradle/`、`.idea/` 里的个人配置；`~/.gradle/gradle.properties` 里的 `gpr.user` 和 `gpr.key` 永远不进仓库、不进日志。

@@ -62,7 +62,7 @@ dependencies: [.package(url: "https://github.com/CHEN010615/mk-core", exact: "0.
 | `SourceResolver` | `persistent_token` 返回 `bookmarkData()` 的 Base64；`resolve_*` 用 `URL(resolvingBookmarkData:bookmarkDataIsStale:)` 还原，失效返回 40301 |
 | `BackgroundScheduler` | 第一版空实现，直接返回成功（v1-scope §3.7） |
 
-- 适配器的错误只返回 `AdapterError::Failure { code }`，`code` 只用 api-v0 §13 列出的 6 个码（40400、40301、50303、50302、50001、50000），**不带任何描述文字**（AGENTS.md §3.7）。
+- 适配器的错误只返回 `AdapterError::Failure { code }`，按 api-v0 §13.2 区分来源，**不带任何描述文字**（AGENTS.md §3.7）。文件及来源解析按原因用 40400、40301、50303、50001 或 50000。Keychain 暂不可用由 App 本地报 50302，只有未解锁时提示解锁。后台调度返回 50302 时显示暂不可用。
 - 适配器是跨语言边界：系统 API 的错误在这里映射一次，不吞掉、不返回空结果。
 
 ### 3.2 流的包装（api-v0 §1.4）
