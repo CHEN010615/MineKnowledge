@@ -1,3 +1,9 @@
-# 经过端到端测试的版本组合（architecture.md §7.2）。
-# 只由整合仓库的流水线在端到端测试通过后更新，不手改（AGENTS.md §2.3）。
-# 目前还没有经过端到端测试的组合，所以没有条目。
+# 由整合流水线在模拟器端到端验收通过后生成。
+[mk-core]
+version = "0.3.0"
+revision = "390c3ffff72134cc184973d0b137b8a6145c0dfa"
+
+[mk-app-ios]
+version = "0.1.0"
+revision = "4cecd1423e8bb536526a85fe08281a4c8eae58ec"
+core = "0.3.0"

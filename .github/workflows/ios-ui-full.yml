@@ -1,0 +1,44 @@
+name: ios-ui-full
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - e2e/**
+      - mock-vendor/**
+      - .github/workflows/ios-ui-full.yml
+      - versions.lock
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: xcode-27
+    timeout-minutes: 75
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v5
+        with:
+          repository: ${{ github.repository_owner }}/mk-app-ios
+          path: app-ios
+          fetch-depth: 0
+          persist-credentials: false
+      - run: python3 -Bu e2e/run.py app-ios "$RUNNER_TEMP/m3"
+      - name: Generate the tested lock change
+        run: |
+          cp "$RUNNER_TEMP/m3/versions.lock" versions.lock
+          mkdir "$RUNNER_TEMP/verified"
+          cp versions.lock "$RUNNER_TEMP/verified/"
+          git diff -- versions.lock > "$RUNNER_TEMP/verified/versions.patch"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: m3-versions
+          path: |
+            ${{ runner.temp }}/verified/versions.lock
+            ${{ runner.temp }}/verified/versions.patch
+          if-no-files-found: error
