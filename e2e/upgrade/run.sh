@@ -38,17 +38,18 @@ build() {
     python3 "$here/harness.py" prepare "$snapshot" "$version"
     # This tracked source slot belongs to the non-hosted unit test target in both pins.
     cp "$here/$source" "$snapshot/Tests/CoreDirectoriesTests.swift"
-    if ! xcodebuild -project "$snapshot/MineKnowledge.xcodeproj" \
+    xcodebuild -project "$snapshot/MineKnowledge.xcodeproj" \
         -scheme M3Upgrade -destination "$destination" \
         -derivedDataPath "$work/$phase/DerivedData" \
         -clonedSourcePackagesDirPath "$work/$phase/SourcePackages" \
         -onlyUsePackageVersionsFromResolvedFile -jobs 2 -parallel-testing-enabled NO \
         CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual \
         DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
-        build-for-testing >"$work/$phase-build.log" 2>&1; then
-        tail -n 35 "$work/$phase-build.log" >&2
-        return 1
-    fi
+        build-for-testing >"$work/$phase-build.log" 2>&1 || {
+        local rc=$?
+        printf 'M3_UPGRADE_BUILD_FAILED %s exit %d\n' "$phase" "$rc" >&2
+        return "$rc"
+    }
     python3 "$here/harness.py" configure "$work/$phase/DerivedData/Build/Products" "$work/state"
     printf 'M3_UPGRADE_BUILD_OK %s\n' "$phase"
 }
@@ -62,14 +63,15 @@ fi
 test_phase() {
     local phase=$1 method=$2
     local result="$work/${method##*/}.xcresult"
-    if ! xcodebuild test-without-building \
+    xcodebuild test-without-building \
         -xctestrun "$work/$phase/DerivedData/Build/Products/M3Upgrade.xctestrun" \
         -destination "$destination" -parallel-testing-enabled NO \
         "-only-testing:$target/$method" -resultBundlePath "$result" \
-        >"$work/${method##*/}.log" 2>&1; then
-        tail -n 35 "$work/${method##*/}.log" >&2
-        return 1
-    fi
+        >"$work/${method##*/}.log" 2>&1 || {
+        local rc=$?
+        printf 'M3_UPGRADE_TEST_FAILED %s exit %d\n' "$method" "$rc" >&2
+        return "$rc"
+    }
     xcrun xcresulttool get test-results summary --path "$result" \
         | python3 "$here/harness.py" passed "$method"
     printf 'M3_UPGRADE_PHASE_OK %s\n' "$method"

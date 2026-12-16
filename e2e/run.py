@@ -70,15 +70,11 @@ def build(ios, work, udid, mode):
             settings, stdout=output, stderr=subprocess.STDOUT, cwd=source, check=False
         )
     text = log.read_text()
-    if run.returncode or "warning:" in text:
-        print(
-            "\n".join(
-                line
-                for line in text.splitlines()
-                if "error:" in line or "warning:" in line
-            )
+    warnings = text.count("warning:")
+    if run.returncode or warnings:
+        raise RuntimeError(
+            f"{mode}: xcodebuild exit {run.returncode}, warnings {warnings}"
         )
-        raise RuntimeError(f"Check {log}")
     core = derived / "SourcePackages/checkouts/mk-core"
     if capture("git", "-C", core, "rev-parse", "HEAD") != CORE:
         raise ValueError("Unexpected Core checkout")
