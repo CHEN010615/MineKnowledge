@@ -99,7 +99,7 @@
 | 50201 | `ModelDownloadFailed` | 是 | 模型下载失败 | 模型下载失败 |
 | 50300 | `ProviderUnavailable` | 是 | 厂商返回 5xx 或过载 | 厂商服务暂时不可用 |
 | 50301 | `NetworkUnavailable` | 是 | 无法连接 | 无法连接网络 |
-| 50302 | `SecretUnavailable` | 是 | App 读取系统安全存储时暂不可用（例如设备重启后尚未解锁） | 请先解锁设备 |
+| 50302 | `SecretUnavailable` | 是 | App 读取系统安全存储时暂不可用（例如设备重启后尚未解锁）。适配器返回值的转换见 api-v0 §13.2 | 安全存储未解锁时提示「请先解锁设备」，其他来源提示「暂时不可用，请稍后重试」 |
 | 50303 | `FileNotDownloaded` | 是 | 云端文件（例如 iCloud）未能下载到本机 | 文件还没下载到本机 |
 | 50400 | `NetworkTimeout` | 是 | 超时 | 网络超时 |
 | 50401 | `NetworkInterrupted` | 是 | 连接中断（包括后台时间用完、App 被终止） | 连接中断 |
@@ -132,4 +132,4 @@
 | | `Failed { error }` | 错误的状态码 | — |
 | `ConnectionTestResult` | `ok: true` / `ok: false` + `error` | 20000 / 错误的状态码 | `latency_ms` |
 | `BackgroundRunOutcome` | `Finished` / `Stopped` | 20000 / 10300 | — |
-| `AdapterError`（App → core） | `NotFound` / `PermissionDenied` / `NotDownloaded` / `Unavailable` / `Io` / `Unexpected` | 40400 / 40301 / 50303 / 50302 / 50001 / 50000 | 不再带 `detail`；类型是只有 `Failure { code }` 一个变体的枚举（UniFFI 的回调错误必须是枚举）；未声明的数字当作 50000 |
+| `AdapterError`（App → core） | `NotFound` / `PermissionDenied` / `NotDownloaded` / `Unavailable` / `Io` / `Unexpected` | 40400 / 40301 / 50303 / 50302 / 50001 / 50000 | 仅有 `Failure { code }`。这些是回调输入值，未声明的数字当作 50000。真实版导入将 50302 映射到 50001，后台调度保留 50302（api-v0 §13.2） |
