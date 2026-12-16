@@ -1,0 +1,10 @@
+{
+  "a": ["ok", "ok", "429"],
+  "b": ["ok"],
+  "probe": ["probe"],
+  "auth": ["401"],
+  "limit": ["429"],
+  "cut": ["disconnect"],
+  "slow": ["slow"],
+  "move": ["redirect:b"]
+}
