@@ -130,7 +130,7 @@ iOS 的 Bundle ID 改为 `com.chenjy.mineknowledge`（见 W7a 第 0 项）。整
 
 分支 `chore/testflight-prep`，一个 PR：
 
-- [ ] 0. **Bundle ID 改名**（用户 2026-12-20 确定；注册由用户在账号侧完成，开工前向用户确认）。真实 target 改为 `com.chenjy.mineknowledge`，Fake 为 `com.chenjy.mineknowledge.fake`，测试 target 随 Fake 改为 `com.chenjy.mineknowledge.fake.uitests`、`.fake.foundationtests`、`.fake.keychaintests`（`project.pbxproj` 共 10 处），同步 README 的对照表。**不要改**钥匙串服务名 `com.mineknowledge.ios.providers`（`ProviderConfiguration.swift`）和测试里的 `com.mineknowledge.ios.core.tests.*`：它们是字符串标识，不要求等于 Bundle ID，改了会让已装开发版里保存的 Key 找不到。改完全文 grep `com.mineknowledge`，剩余的每一处在交接里说明保留理由。整合仓的配套改动见 W7c，两边同步合并。
+- [ ] 0. **Bundle ID 改名**（用户 2026-12-20 确定，已在账号侧注册成功）。真实 target 改为 `com.chenjy.mineknowledge`，Fake 为 `com.chenjy.mineknowledge.fake`，测试 target 随 Fake 改为 `com.chenjy.mineknowledge.fake.uitests`、`.fake.foundationtests`、`.fake.keychaintests`（`project.pbxproj` 共 10 处），同步 README 的对照表。**不要改**钥匙串服务名 `com.mineknowledge.ios.providers`（`ProviderConfiguration.swift`）和测试里的 `com.mineknowledge.ios.core.tests.*`：它们是字符串标识，不要求等于 Bundle ID，改了会让已装开发版里保存的 Key 找不到。改完全文 grep `com.mineknowledge`，剩余的每一处在交接里说明保留理由。整合仓的配套改动见 W7c，两边同步合并。
 - [ ] 1. **图标（亮色、深色两套）**。用户 2026-12-19 指定素材在本机 mk-app-ios 旧检出根目录（未跟踪文件，文件名与用途**看起来相反**，以此表为准）：
 
   | 系统外观 | 素材 | 画面 | sha256 前 16 位 |
@@ -147,7 +147,7 @@ iOS 的 Bundle ID 改为 `com.chenjy.mineknowledge`（见 W7a 第 0 项）。整
 
 前置：① 开发者账号已审批通过；② W5、W7a 已合并（真实版依赖 core 0.3.1，使用新 Bundle ID）；③ W6 已完成，上传与 `versions.lock` 一致的组合。
 
-- [ ] 1. **签名**。`Signing.local.xcconfig` 填 `DEVELOPMENT_TEAM`（只留本地，不入库）；真实 target 用自动签名。`com.chenjy.mineknowledge` 须已在账号里注册（用户负责，开工前确认）。如用 App Store Connect API 密钥上传，`.p8` 放 `/.secrets/` 或仓库外，不进日志。
+- [ ] 1. **签名**。`Signing.local.xcconfig` 填 `DEVELOPMENT_TEAM`（只留本地，不入库）；真实 target 用自动签名。`com.chenjy.mineknowledge` 已在账号里注册（用户已完成）。如用 App Store Connect API 密钥上传，`.p8` 放 `/.secrets/` 或仓库外，不进日志。
 - [ ] 2. **版本与构建号**。`MARKETING_VERSION` 0.1.0 不变；构建号每次上传 +1（当前 1），在归档命令里用 `CURRENT_PROJECT_VERSION=<n>` 覆盖，不为每次上传单独提交；交接写明对应的提交和构建号。
 - [ ] 3. **归档与上传**。`xcodebuild archive` 真实 target（Release，不含 Fake）→ 导出 App Store → Transporter 或 `xcodebuild -exportArchive` 上传，构建进入 TestFlight 内测组。archive、ipa、导出选项文件放仓库外（`.gitignore` 没有覆盖这些产物）。
 - [ ] 4. **验收**。内部测试员真机安装启动，核对图标和启动画面，冒烟导入、检索、问答；交接报告只写脱敏文字（版本、构建号、处理状态、验收结果），截图、日志、archive 只留本地。推送前核对暂存区不含本地签名配置和任何上述产物。
@@ -163,7 +163,7 @@ iOS 的 Bundle ID 改为 `com.chenjy.mineknowledge`（见 W7a 第 0 项）。整
 | 排序改动发 0.3.1 | 已决定：单独发布（W4） |
 | TestFlight | 任务说明见 §3；W7a 现在可做，W7b 等开发者账号审批通过 |
 | App 图标素材 | 已定：亮色 `mk-app-ios/dark_icon.png`（黑底），深色 `mk-app-ios/light_icon.png`（白底），文件名与外观相反属有意（W7a 第 1 项） |
-| iOS Bundle ID | 已定：`com.chenjy.mineknowledge`（用户 2026-12-20），待用户在账号侧注册；见 W7a 第 0 项、W7c |
+| iOS Bundle ID | 已定：`com.chenjy.mineknowledge`（用户 2026-12-20，已在账号侧注册成功）；见 W7a 第 0 项、W7c |
 | 加密出口合规问卷 | 待用户确认：core 自带 rustls，按豁免处理与否由用户决定（W7a 第 3 项） |
 | 历史运行里已上传的 `.xcresult` 附件 | 用户已批准删除，并入 W1 |
 | Android（C2 提案、A1 骨架、负责人与环境） | 暂缓，等用户再启动 |
