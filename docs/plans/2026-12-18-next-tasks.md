@@ -20,13 +20,14 @@
 | 3 | W3 | 正式版超时实测 4 项 | mk-core、MineKnowledge | 无 |
 | 4 | W4 | Core 0.3.1 发布 | mk-core | W3 结论 |
 | 5 | W5 | iOS 精确依赖升到 0.3.1 | mk-app-ios | W4 |
-| 6 | W6 | 端到端验收并更新 `versions.lock` | MineKnowledge | W5 |
-| 7a | W7a | TestFlight 工程准备：图标、隐私清单、加密声明（§3） | mk-app-ios | 无（素材已指定，见 §3 W7a 第 1 项） |
-| 7b | W7b | TestFlight 签名、归档、上传与验收（§3） | mk-app-ios + 用户 | W5、W7a 合并；账号审批通过 |
+| 6 | W6 | 端到端验收并更新 `versions.lock` | MineKnowledge | W5、W7a、W7c 合并 |
+| 7a | W7a | TestFlight 工程准备：Bundle ID 改名、图标、隐私清单、加密声明（§3） | mk-app-ios | W5 合并（同改 `project.pbxproj`） |
+| 7b | W7b | TestFlight 签名、归档、上传与验收（§3） | mk-app-ios + 用户 | W6 完成 |
+| 7c | W7c | e2e 校验改用新 Bundle ID（§2） | MineKnowledge | 与 W7a 同步合并 |
 | 8 | W8 | M4 检索评测集（低优先级，可与 1–7 并行） | MineKnowledge | 语料经用户确认 |
 | 9 | W9 | iCloud 导入与首次解锁前真机补验（旧 I3 a、b、d） | mk-app-ios + 用户 | W2 合并；用户配合手机操作 |
 
-每项独立分支、独立 PR，执行者不自行合并，由用户验收后合并；交接按 [AGENTS.md](../../AGENTS.md) §2.4–§2.6。W1–W6、W7b 按顺序推进；W7a 不需要开发者账号，W1 合并后即可与 W2–W6 并行；W8、W9 不阻塞主线。
+每项独立分支、独立 PR，执行者不自行合并，由用户验收后合并；交接按 [AGENTS.md](../../AGENTS.md) §2.4–§2.6。顺序：W1–W5 依次推进；W5 合并后做 W7a 和 W7c（互相配套，同步合并）；两者合并后做 W6；最后 W7b。W8、W9 不阻塞主线。
 
 ## 2. 任务说明
 
@@ -90,10 +91,19 @@ PR B `refactor/local-status`：
 
 ### W6 端到端验收与 `versions.lock`（MineKnowledge，中）
 
-- [ ] 更新 [e2e/README.md](../../e2e/README.md) 候选表：mk-core 换成 `v0.3.1` tag 提交，mk-app-ios 换成 W5 合并提交。
+- [ ] 更新 [e2e/README.md](../../e2e/README.md) 候选表：mk-core 换成 `v0.3.1` tag 提交，mk-app-ios 换成 W7a 合并后的主线提交（含 W5 的依赖升级和新 Bundle ID）。
 - [ ] 触发 `ios-ui-full` 完整验收通过后，用授权用户身份运行 `bash e2e/apply-lock.sh "$RUN_ID"`，核对 `git diff --cached -- versions.lock` 后提交（脚本自动核对整合仓推送 CI、完整验收、iOS 固定提交的推送 CI 及其独立 `ios-ui-full`，四项均成功才下载补丁）。
 
-完成标准：`versions.lock` 中 mk-core = 0.3.1（新 tag 提交）、mk-app-ios = W5 提交。
+完成标准：`versions.lock` 中 mk-core = 0.3.1（新 tag 提交）、mk-app-ios = W7a 合并后的提交。
+
+### W7c e2e 校验改用新 Bundle ID（MineKnowledge，小）
+
+iOS 的 Bundle ID 改为 `com.chenjy.mineknowledge`（见 W7a 第 0 项）。整合仓里依赖旧 ID 的是 [`e2e/run.py:104`](../../e2e/run.py)：校验 `CFBundleIdentifier == "com.mineknowledge.ios"`。
+
+- [ ] 改为 `com.chenjy.mineknowledge`；全仓库 grep `com.mineknowledge.ios`，凡是 iOS App 或其 Fake 的 ID 一并更新。`com.mineknowledge.m3`（驱动程序）和 Maven 的 `com.mineknowledge:core` 与 iOS Bundle ID 无关，不要改。
+- [ ] 与 W7a 同步合并：e2e 针对固定的 iOS 提交运行，W7a 合并前改动会让校验失败，所以不单独验证，由 W6 的端到端验收一并验证。
+
+完成标准：W6 的 `ios-ui-full` 和端到端验收通过。
 
 ### W8 M4 检索评测集（MineKnowledge，中，低优先级）
 
@@ -106,20 +116,21 @@ PR B `refactor/local-status`：
 
 - [ ] **a、b 云端部分。** 重新隔离安装临时应用。把合成样本放进 iCloud 云盘，确认已同步且手机上仍有未下载的文件，由用户在选择器里手选。分别核对在线导入 20000、离线 50303、含占位 PDF 的子目录和非 PDF 过滤。若选择器先下载或拦截，单列结果。样本只用合成文件，不放真实资料。
 - [ ] **d 首次解锁前。** 用户配合重启设备，在首次解锁前验证 50302；已测的合成凭据跨进程保存和服务隔离，故障注入不能替代真机结果。
-- [ ] 收尾：临时应用和专用凭据清理，保留原真实版与 Fake 安装；iCloud 里的合成样本由用户确认后删除。交接只写状态码和结论，截图、录屏、日志只留本地。
+- [ ] 收尾：临时应用和专用凭据清理，不删除用户现有安装（旧 ID `com.mineknowledge.ios*` 的安装是否删除由用户决定）；iCloud 里的合成样本由用户确认后删除。交接只写状态码和结论，截图、录屏、日志只留本地。
 
 完成标准：a、b、d 各有真机结论（通过，或不通过并附状态码）。发现问题先报编排者，不顺手修。
 
 ## 3. W7 TestFlight 发布任务说明（mk-app-ios + 用户，分 W7a、W7b）
 
-工程现状（2026-12-18 按远端 `ecfd9eb` 核对）：真实 target `com.mineknowledge.ios`，Fake `com.mineknowledge.ios.fake`（不上传）；仅 iPhone（`TARGETED_DEVICE_FAMILY = 1`），最低 iOS 27.0；`MARKETING_VERSION` 0.1.0、`CURRENT_PROJECT_VERSION` 1；真实 target 已有显示名和启动屏配置（`INFOPLIST_KEY_UILaunchScreen_Generation`）；`Signing.xcconfig` 引用 `Signing.local.xcconfig`（`.gitignore` 已忽略 `*.local.xcconfig`、`*.p8`、`*.mobileprovision`、`/.secrets/`）。缺：**没有** AppIcon（唯一的资源目录是 MKPages 的厂商图标），**没有** `PrivacyInfo.xcprivacy`，没有 entitlements 文件。core 联网用 Rust `reqwest` + `rustls`（证书校验走 `rustls-platform-verifier`），不是系统的 URLSession 加密。
+工程现状（2026-12-18 按远端 `ecfd9eb` 核对）：真实 target 的 Bundle ID 仍是 `com.mineknowledge.ios`，Fake 是 `com.mineknowledge.ios.fake`（不上传），测试 target 为 `.fake.uitests`、`.fake.foundationtests`、`.fake.keychaintests`，共 10 处在 `project.pbxproj`；该 ID 已被用户原个人团队占用，付费团队无法注册，W7a 第 0 项改为新 ID；仅 iPhone（`TARGETED_DEVICE_FAMILY = 1`），最低 iOS 27.0；`MARKETING_VERSION` 0.1.0、`CURRENT_PROJECT_VERSION` 1；真实 target 已有显示名和启动屏配置（`INFOPLIST_KEY_UILaunchScreen_Generation`）；`Signing.xcconfig` 引用 `Signing.local.xcconfig`（`.gitignore` 已忽略 `*.local.xcconfig`、`*.p8`、`*.mobileprovision`、`/.secrets/`）。缺：**没有** AppIcon（唯一的资源目录是 MKPages 的厂商图标），**没有** `PrivacyInfo.xcprivacy`，没有 entitlements 文件。core 联网用 Rust `reqwest` + `rustls`（证书校验走 `rustls-platform-verifier`），不是系统的 URLSession 加密。
 
 用户负责：开发者账号、证书、App Store Connect 的应用条目与内测组、图标素材、加密问卷的最终回答（agent 无权限或不应代为决定的部分）。agent 负责其余准备，并在权限允许时执行。
 
-### W7a 工程准备（不需要开发者账号，W1 合并后即可开始）
+### W7a 工程准备（不需要开发者账号，W5 合并后开始）
 
 分支 `chore/testflight-prep`，一个 PR：
 
+- [ ] 0. **Bundle ID 改名**（用户 2026-12-20 确定；注册由用户在账号侧完成，开工前向用户确认）。真实 target 改为 `com.chenjy.mineknowledge`，Fake 为 `com.chenjy.mineknowledge.fake`，测试 target 随 Fake 改为 `com.chenjy.mineknowledge.fake.uitests`、`.fake.foundationtests`、`.fake.keychaintests`（`project.pbxproj` 共 10 处），同步 README 的对照表。**不要改**钥匙串服务名 `com.mineknowledge.ios.providers`（`ProviderConfiguration.swift`）和测试里的 `com.mineknowledge.ios.core.tests.*`：它们是字符串标识，不要求等于 Bundle ID，改了会让已装开发版里保存的 Key 找不到。改完全文 grep `com.mineknowledge`，剩余的每一处在交接里说明保留理由。整合仓的配套改动见 W7c，两边同步合并。
 - [ ] 1. **图标（亮色、深色两套）**。用户 2026-12-19 指定素材在本机 mk-app-ios 旧检出根目录（未跟踪文件，文件名与用途**看起来相反**，以此表为准）：
 
   | 系统外观 | 素材 | 画面 | sha256 前 16 位 |
@@ -134,9 +145,9 @@ PR B `refactor/local-status`：
 
 ### W7b 签名、归档、上传与验收
 
-前置：① 开发者账号审批通过（用户跟踪）；② W5、W7a 已合并（真实版依赖 core 0.3.1）；③ 建议 W6 完成后上传与锁一致的组合。
+前置：① 开发者账号已审批通过；② W5、W7a 已合并（真实版依赖 core 0.3.1，使用新 Bundle ID）；③ W6 已完成，上传与 `versions.lock` 一致的组合。
 
-- [ ] 1. **签名**。`Signing.local.xcconfig` 填 `DEVELOPMENT_TEAM`（只留本地，不入库）；真实 target 用自动签名。`com.mineknowledge.ios` 须先在账号里注册（用户）。如用 App Store Connect API 密钥上传，`.p8` 放 `/.secrets/` 或仓库外，不进日志。
+- [ ] 1. **签名**。`Signing.local.xcconfig` 填 `DEVELOPMENT_TEAM`（只留本地，不入库）；真实 target 用自动签名。`com.chenjy.mineknowledge` 须已在账号里注册（用户负责，开工前确认）。如用 App Store Connect API 密钥上传，`.p8` 放 `/.secrets/` 或仓库外，不进日志。
 - [ ] 2. **版本与构建号**。`MARKETING_VERSION` 0.1.0 不变；构建号每次上传 +1（当前 1），在归档命令里用 `CURRENT_PROJECT_VERSION=<n>` 覆盖，不为每次上传单独提交；交接写明对应的提交和构建号。
 - [ ] 3. **归档与上传**。`xcodebuild archive` 真实 target（Release，不含 Fake）→ 导出 App Store → Transporter 或 `xcodebuild -exportArchive` 上传，构建进入 TestFlight 内测组。archive、ipa、导出选项文件放仓库外（`.gitignore` 没有覆盖这些产物）。
 - [ ] 4. **验收**。内部测试员真机安装启动，核对图标和启动画面，冒烟导入、检索、问答；交接报告只写脱敏文字（版本、构建号、处理状态、验收结果），截图、日志、archive 只留本地。推送前核对暂存区不含本地签名配置和任何上述产物。
@@ -152,6 +163,7 @@ PR B `refactor/local-status`：
 | 排序改动发 0.3.1 | 已决定：单独发布（W4） |
 | TestFlight | 任务说明见 §3；W7a 现在可做，W7b 等开发者账号审批通过 |
 | App 图标素材 | 已定：亮色 `mk-app-ios/dark_icon.png`（黑底），深色 `mk-app-ios/light_icon.png`（白底），文件名与外观相反属有意（W7a 第 1 项） |
+| iOS Bundle ID | 已定：`com.chenjy.mineknowledge`（用户 2026-12-20），待用户在账号侧注册；见 W7a 第 0 项、W7c |
 | 加密出口合规问卷 | 待用户确认：core 自带 rustls，按豁免处理与否由用户决定（W7a 第 3 项） |
 | 历史运行里已上传的 `.xcresult` 附件 | 用户已批准删除，并入 W1 |
 | Android（C2 提案、A1 骨架、负责人与环境） | 暂缓，等用户再启动 |
