@@ -147,9 +147,9 @@ iOS 的 Bundle ID 改为 `com.chenjy.mineknowledge`（见 W7a 第 0 项）。整
 
 前置：① 开发者账号已审批通过；② W5、W7a 已合并（真实版依赖 core 0.3.1，使用新 Bundle ID）；③ W6 已完成，上传与 `versions.lock` 一致的组合。
 
-- [ ] 1. **签名**。`Signing.local.xcconfig` 填 `DEVELOPMENT_TEAM`（只留本地，不入库）；真实 target 用自动签名。`com.chenjy.mineknowledge` 已在账号里注册（用户已完成）。如用 App Store Connect API 密钥上传，`.p8` 放 `/.secrets/` 或仓库外，不进日志。
+- [ ] 1. **签名**。用户已选择“登录账号”方式：Xcode 已登录付费开发者账号，真实 target 用自动签名，不使用 App Store Connect API 密钥。`Signing.local.xcconfig` 填 `DEVELOPMENT_TEAM`（只留本地，不入库）；Team ID 由用户派发 W7b 时直接提供，不写进仓库文档、交接和日志。`com.chenjy.mineknowledge` 已在账号里注册（用户已完成）。
 - [ ] 2. **版本与构建号**。`MARKETING_VERSION` 0.1.0 不变；构建号每次上传 +1（当前 1），在归档命令里用 `CURRENT_PROJECT_VERSION=<n>` 覆盖，不为每次上传单独提交；交接写明对应的提交和构建号。
-- [ ] 3. **归档与上传**。`xcodebuild archive` 真实 target（Release，不含 Fake）→ 导出 App Store → Transporter 或 `xcodebuild -exportArchive` 上传，构建进入 TestFlight 内测组。archive、ipa、导出选项文件放仓库外（`.gitignore` 没有覆盖这些产物）。
+- [ ] 3. **归档与上传**。`xcodebuild archive` 真实 target（Release，不含 Fake）→ 用已登录账号的 `xcodebuild -exportArchive`（App Store 导出并上传）或 Transporter 上传，构建进入 TestFlight 内测组。archive、ipa、导出选项文件放仓库外（`.gitignore` 没有覆盖这些产物）。
 - [ ] 4. **验收**。内部测试员真机安装启动，核对图标和启动画面，冒烟导入、检索、问答；交接报告只写脱敏文字（版本、构建号、处理状态、验收结果），截图、日志、archive 只留本地。推送前核对暂存区不含本地签名配置和任何上述产物。
 
 完成标准：TestFlight 有可安装的内部测试构建，测试员安装运行通过。内部测试组不需要 Beta App Review；以后加外部测试员时，要另走审核并补测试信息，不在本任务范围。
